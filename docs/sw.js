@@ -1,0 +1,27 @@
+const V = 'godpack-v1', IMG = 'godpack-img';
+const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'icons/icon-180.png',
+  ...['app', 'catalog', 'chart', 'match', 'ocr', 'prices', 'scan', 'store', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
+
+self.addEventListener('install', (e) => e.waitUntil(caches.open(V)
+  .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
+  .then((ks) => Promise.all(ks.filter((k) => k !== V && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+
+async function cacheFirst(req, name, max) {
+  const c = await caches.open(name);
+  const hit = await c.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) {
+    await c.put(req, res.clone()).catch(() => {});
+    if (max) { const ks = await c.keys(); if (ks.length > max) await Promise.all(ks.slice(0, ks.length - max).map((k) => c.delete(k))); }
+  }
+  return res;
+}
+
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET') return;
+  if (u.origin === location.origin) e.respondWith(cacheFirst(e.request, V));
+  else if (u.host === 'assets.tcgdex.net') e.respondWith(cacheFirst(e.request, IMG, 1500));
+});
