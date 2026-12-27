@@ -14,7 +14,7 @@ const dot = (a, b) => { let s = 0; for (let j = 0; j < a.length; j++) s += a[j] 
 const unit = (a) => { const n = Math.sqrt(dot(a, a)) || 1; return a.map((v) => v / n); };
 // Una sessione per ogni carta inquadrata: accumula indizi fotogramma dopo fotogramma.
 export function session() {
-  let mean = null, held = null, strong = 0, frames = 0, inset = 0, reads = 0, reading = false, name = '', bottom = '';
+  let mean = null, held = null, heldTop = -1, lead = -1, swap = 0, strong = 0, frames = 0, inset = 0, reads = 0, reading = false, name = '', bottom = '';
   const s = {
     get frames() { return frames; }, get reads() { return reads; }, get reading() { return reading; },
     // Aggiunge un fotogramma; restituisce la somiglianza migliore.
@@ -25,6 +25,10 @@ export function session() {
         const b = art.see(im, shrink(quad, 0.945)), tb = art.nearest(b, 1)[0];
         if (tb.s > ta.s) { E = b; best = tb; inset++; } else inset--;
       }
+      // Somiglia bene a un'altra carta e poco a quella di prima: l'hai cambiata, non va mescolata.
+      if (mean && best.s > 0.62 && best.i !== lead && dot(unit(mean), E) < 0.6 && best.s <= strong + 0.2) { swap++; return best.s; }
+      swap = 0;
+      if (best.s > strong - 0.1) lead = best.i;
       // Un fotogramma molto più convincente dei precedenti (contorno finalmente giusto) riparte da capo.
       if (!mean || best.s > strong + 0.2) { mean = Float32Array.from(E); strong = best.s; } else if (best.s < strong - 0.25) return best.s; else for (let j = 0; j < E.length; j++) mean[j] = mean[j] * 0.75 + E[j];
       frames++;
@@ -39,9 +43,15 @@ export function session() {
       return Math.max(art.likeness(art.see(im, quad), i), art.likeness(art.see(im, shrink(quad, 0.945)), i));
     },
     // Ricorda l'aspetto della carta davanti alla fotocamera, per capire quando la cambi (vale anche se l'hai scelta a mano).
-    lock() { held = mean && unit(mean); },
+    lock() { held = mean && unit(mean); heldTop = held ? art.nearest(held, 1)[0].i : -1; },
+    get swapped() { return swap > 1; }, // davanti alla fotocamera c'è già un'altra carta
     get locked() { return !!held; },
-    same(im, quad) { return dot(held, art.see(im, quad)); },
+    other(im, quad) { // non è più la carta di prima
+      const E = art.see(im, quad), a = dot(held, E);
+      if (a < 0.4 || a > 0.72) return a < 0.4;
+      const t = art.nearest(E, 1)[0];
+      return t.i !== heldTop && t.s > 0.62;
+    },
     aspect: () => mean && unit(mean),
     alike: (look) => (mean && look ? dot(unit(mean), look) : 0),
     get best() { return strong; }, // somiglianza più alta vista finora

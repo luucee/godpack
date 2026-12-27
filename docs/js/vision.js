@@ -1,4 +1,6 @@
 // Ricerca dei bordi della carta, raddrizzamento e ritaglio delle zone di testo.
+import { guesses, middle, upside } from './spread.js';
+
 export const CARD_W = 900;
 export const CARD_H = 1257; // 63 x 88 mm
 
@@ -223,6 +225,31 @@ export function seek(im, start, range, base, judge) {
   return q;
 }
 
+// Il contorno non dice qual è il lato alto: lo decide il disegno. Restituisce gli angoli nell'ordine giusto, con la somiglianza.
+export function upright(im, q, judge) {
+  const a = judge(im, q);
+  if (a > 0.62) return Object.assign([...q], { like: a });
+  const u = upside(q), b = judge(im, u);
+  return b > a ? Object.assign(u, { like: b }) : Object.assign([...q], { like: a });
+}
+// Una carta sola, girata in qualsiasi modo: fra i rettangoli possibili quello che somiglia di più a una carta nota.
+export function turned(im, judge, { min = 0.17, near = null, tries = 6, sure = 0.6 } = {}) {
+  let best = null, n = 0;
+  for (const g of guesses(im, { min, max: 1, keep: 24 })) {
+    if (near) { const m = middle(g.q); if (Math.abs(m.x - near.x) > near.w * 0.4 || Math.abs(m.y - near.y) > near.h * 0.35) continue; }
+    if (++n > tries) break;
+    let q = upright(im, g.q, judge);
+    if (q.like > 0.3 || g.score > 1.3) {
+      const r = fit(im, q, g.w * 0.05, g.w);
+      if (r && isCard(im, r, g.w * 0.8)) { const u = upright(im, r, judge); if (u.like > q.like - 0.03) q = Object.assign(u, { score: r.score }); }
+    }
+    if (q.score === undefined && q.like < 0.5) continue;
+    if (!best || q.like > best.like + 0.02) best = q;
+    if (best.like > sure) break;
+  }
+  return best;
+}
+
 const STARTS = [[1.2, 0], [0.82, 0], [1.12, 0.1], [1.35, 0], [1, 0.14], [1, -0.12], [0.8, 0.12]];
 const SMALL = [[0.64, 0], [0.72, 0.08], [0.55, 0], [0.72, -0.1], [0.62, 0.14], [0.6, -0.14]]; // carta lontana
 export function liveEye() {
@@ -246,11 +273,16 @@ export function liveEye() {
       if (judge || !last) starts.push([at(f, dy), rw * 0.12]);
       let best = null;
       for (const [q, range] of starts) {
-        const r = q && fit(im, q, range, rw);
+        let r = q && fit(im, q, range, rw);
         if (!r || !isCard(im, r, rw * (far ? 0.45 : 0.6))) continue;
         // judge: quanto il disegno dentro il contorno somiglia a una carta nota. Conta più della nitidezza dei bordi.
-        if (judge) r.score = r.score * 0.1 + judge(im, r) * 10;
+        if (judge) { const edge = r.score; r = upright(im, r, judge); r.score = edge * 0.1 + r.like * 10; }
         if (!best || r.score > best.score + (judge ? 0.2 : 0.3)) best = r;
+      }
+      // Storta, di lato, capovolta: a fotogrammi alterni la cerca con qualsiasi rotazione.
+      if (judge && (!best || best.like < 0.5) && turn % 2) {
+        const r = turned(im, judge, { near: { x: (rect.x + rect.w / 2) * k, y: (rect.y + rect.h / 2) * k, w: rw, h: rect.h * k } });
+        if (r && (!best || r.like > best.like + 0.05)) best = Object.assign(r, { score: (r.score || 0) * 0.1 + r.like * 10 });
       }
       last = best;
       return last && scale(last, 1 / k);

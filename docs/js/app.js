@@ -151,7 +151,7 @@ function filtered() {
   };
   return rs.sort(by[ui.sort]);
 }
-const itemRow = (r) => `<div class="swipe" data-id="${esc(r.it.id)}"><button class="rm" data-act="remove" data-id="${esc(r.it.id)}" tabindex="-1" aria-hidden="true">${icon('trash')}Rimuovi</button><button class="item" data-act="item" data-id="${esc(r.it.id)}">${thumb(r.card)}<span class="mid"><b>${esc(r.card.name)}</b>
+const itemRow = (r) => `<div class="swipe" data-id="${esc(r.it.id)}"><button class="rm" data-act="remove" data-id="${esc(r.it.id)}" tabindex="-1" aria-hidden="true">${icon('trash')}Rimuovi</button><button class="item" data-act="item" data-id="${esc(r.it.id)}">${thumb(r.card)}<span class="mid"><b>${esc(r.card.name)}${fresh.has(r.it.id) ? ' <i class="new">Nuova</i>' : ''}</b>
   <small>${esc(r.card.set.name)} · ${esc(cat.printed(r.card))}</small><small>${r.it.chk ? '<em>Versione?</em> ' : ''}${esc(cat.variantLabel(r.v.key))} · ${r.it.cond} · ${r.it.lang}</small></span>
   <span class="end">${r.price ? eur(r.price) : '<span class="mute">n.d.</span>'}${r.it.manual != null ? '<small>tuo prezzo</small>' : change(r.q)}${r.it.qty > 1 ? ` <span class="qty">×${r.it.qty}</span>` : ''}</span></button></div>`;
 const cell = (c, own, foot, act = 'card') => `<button class="cell ${own ? '' : 'miss'}" data-act="${act}" data-id="${esc(c.id)}">${thumb(c, 'low', own > 1 ? `<i class="badge">${own}</i>` : '')}<span>${esc(c.name)}</span><span class="mute">${foot}</span></button>`;
@@ -209,7 +209,8 @@ let many = localStorage.getItem('many') === '1'; // schermata «più carte insie
 let attach = null, pick = null, lastAdd = null; // attach: voce della collezione a cui stai facendo la foto
 const recent = [], feed = []; // recent: aggiunte in questa sessione; feed: tutte le scansionate, anche quelle in dubbio
 const latest = (id) => { feed.splice(0, feed.length, id, ...feed.filter((x) => x !== id)); };
-function justAdded(id) { recent.splice(0, recent.length, id, ...recent.filter((x) => x !== id)); latest(id); }
+const fresh = new Set(); // appena scansionate: in Collezione stanno in cima e sono segnate, anche se avevi un filtro
+function justAdded(id) { fresh.add(id); recent.splice(0, recent.length, id, ...recent.filter((x) => x !== id)); latest(id); }
 function scanView() {
   view.innerHTML = '';
   pick = null;
@@ -374,14 +375,14 @@ function manyView() {
   batch = null;
   multi.start(view, { one: () => setMany(false), ready: tray, done: pageDone }, scan.ICON);
 }
-async function pageDone(found, pic, places) {
+async function pageDone(found, pic) {
   const box = view.querySelector('.info'), ctl = view.querySelector('.ctl'), good = found.filter((f) => f.card);
   const again = (t) => { ctl.innerHTML = `<button class="add next">${t}</button>`; tray(); ctl.querySelector('.next').onclick = manyView; };
-  if (!good.length) { box.innerHTML = '<p class="hint"><b>Non ho trovato carte</b><br>Riempi i riquadri, evita i riflessi e riprova.</p>'; return again('Riprova'); }
+  if (!good.length) { box.innerHTML = '<p class="hint"><b>Non ho trovato carte</b><br>Lascia vedere tutti i bordi, evita i riflessi e riprova.</p>'; return again('Riprova'); }
   const ids = good.map((f) => f.card.id), same = ids.filter((id) => lastPage.includes(id)).length;
   if (same > 1 && same >= ids.length * 0.6) {
     const ok = await new Promise((r) => {
-      box.innerHTML = '<p class="hint"><b>Sembra la pagina di prima</b><br>Le aggiungo di nuovo come doppioni?</p>';
+      box.innerHTML = '<p class="hint"><b>Sembrano le stesse di prima</b><br>Le aggiungo di nuovo come doppioni?</p>';
       ctl.innerHTML = '<button class="btn alt half" data-r="0">No, scarta</button><button class="add half" data-r="1">Sì, aggiungi</button>';
       ctl.querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => r(b.dataset.r === '1'); });
     });
@@ -430,10 +431,10 @@ async function pageDone(found, pic, places) {
     pic.width = 0;
   });
   if (!live()) return;
-  const a = mine.items.length, q = mine.scans.length, none = places - good.length;
-  box.innerHTML = `<p class="hint"><b>${a ? `${plural(a, 'carta aggiunta', 'carte aggiunte')}${worth ? ` · ${eur(worth)}` : ''}` : 'Da riconoscere meglio'}</b><br>${[q ? `${q} da riconoscere meglio` : '', none ? `${plural(none, 'posto vuoto o non riconosciuto', 'posti vuoti o non riconosciuti')}` : ''].filter(Boolean).join(' · ') || 'Tutte riconosciute'}${todo.length ? '<br><small class="work">Salvo le foto…</small>' : ''}</p>
-    <div class="vers">${q ? `<button data-act="inbox" aria-pressed="true">${icon('check')}Sistema ora</button>` : ''}<button data-act="undopage">${icon('undo')}Annulla questa pagina</button></div>`;
-  again('Prossima pagina');
+  const a = mine.items.length, q = mine.scans.length;
+  box.innerHTML = `<p class="hint"><b>${a ? `${plural(a, 'carta aggiunta', 'carte aggiunte')}${worth ? ` · ${eur(worth)}` : ''}` : 'Da riconoscere meglio'}</b><br>${q ? `${q} da riconoscere meglio` : 'Tutte riconosciute'}${todo.length ? '<br><small class="work">Salvo le foto…</small>' : ''}</p>
+    <div class="vers">${q ? `<button data-act="inbox" aria-pressed="true">${icon('check')}Sistema ora</button>` : ''}<button data-act="undopage">${icon('undo')}Annulla queste</button></div>`;
+  again('Altre carte');
   sound.play(q ? 'doubt' : 'add');
   updatePrices();
 }
@@ -498,13 +499,15 @@ const todoHtml = () => {
   const l = inbox.toConfirm(), n = l.length;
   return n ? `<button class="todo" data-act="inbox"><span class="fan">${l.slice(-3).map((s) => `<img data-photo="${esc(s.id)}" alt="">`).join('')}</span><span class="mid"><b>${plural(n, 'carta da riconoscere meglio', 'carte da riconoscere meglio')}</b><small>Non ${n === 1 ? 'è ancora' : 'sono ancora'} in collezione: scegli tu qual è</small></span><strong>Sistema</strong></button>` : '';
 };
-// Il pallino giallo sulla scheda Collezione ricorda le carte in sospeso anche dalle altre schermate.
+// Cerchio rosso sulla scheda Collezione, come per la posta da leggere: quante carte aspettano una tua conferma.
 function badge() {
   const n = inbox.toConfirm().length, t = document.querySelector('#tabs [data-tab=home]');
   let i = t.querySelector('.badge');
-  if (!n) { if (i) i.remove(); return; }
-  if (!i) { i = document.createElement('i'); i.className = 'badge ask'; t.append(i); }
-  i.textContent = n;
+  if (!n) { if (i) i.remove(); t.removeAttribute('aria-label'); return; }
+  if (!i) { i = document.createElement('i'); i.className = 'badge alert'; t.append(i); }
+  const s = n > 99 ? '99+' : String(n);
+  if (i.textContent !== s) { i.textContent = s; i.classList.remove('pop'); void i.offsetWidth; i.classList.add('pop'); }
+  t.setAttribute('aria-label', `Collezione, ${plural(n, 'carta', 'carte')} da confermare`);
 }
 const sureness = (s) => { const c = cat.byId.get(s.cand[0]); return s.clues && c ? (c.twins ? Math.min(0.5, trust.score(s.clues)) : trust.score(s.clues)) : 0; };
 function scanRow(s) {
@@ -990,7 +993,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab],[data-act]');
   if (!b || b.disabled) return;
   if (b.dataset.tab === 'scan') sound.wake();
-  if (b.dataset.tab) { if (tab === b.dataset.tab && tab === 'scan') return; tab = b.dataset.tab; attach = null; openSet = null; limit = 80; render(); return; }
+  if (b.dataset.tab) { if (tab === b.dataset.tab && tab === 'scan') return; if (tab === 'scan' && b.dataset.tab === 'home' && fresh.size) { ui.q = ''; ui.filter = 'all'; ui.sort = 'added'; } else if (tab === 'home') fresh.clear(); tab = b.dataset.tab; attach = null; openSet = null; limit = 80; render(); return; }
   const id = b.dataset.id;
   ({
     itis: () => confirmScan(id), right: () => rightItem(id), fix: () => fixSheet(id), undopage: undoPage, forget: () => { trust.forget(); render(true); toast('Apprendimento azzerato'); },

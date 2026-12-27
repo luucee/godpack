@@ -1,39 +1,32 @@
-// Scansione multipla: una sola foto, più carte disposte in file.
+// Scansione multipla: una sola foto, più carte sparse su un piano, comunque girate. Nessuno schema da rispettare.
 import * as V from './vision.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
 import { session } from './recog.js';
 import { limit } from './trust.js';
 import { modes } from './scan.js';
+import { guesses, middle, width, inside, upside } from './spread.js';
 
-const box = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
-const middle = (q) => ({ x: q.reduce((s, p) => s + p.x, 0) / 4, y: q.reduce((s, p) => s + p.y, 0) / 4 });
-const width = (q) => Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);
 const rest = () => new Promise((ok) => setTimeout(ok, 0)); // lascia aggiornare lo schermo
+const zoom = (q, z) => q.map((p) => ({ x: p.x * z, y: p.y * z }));
+const like = (im, q) => art.closest(art.see(im, q));
+const upright = (im, q) => V.upright(im, q, like);
+const clash = (q, o) => inside(o, middle(q)) || inside(q, middle(o)) || Math.hypot(middle(q).x - middle(o).x, middle(q).y - middle(o).y) < Math.min(width(q), width(o)) * 0.7;
 
-// Dove cercare attorno a ogni posto della griglia: prima vicino, poi più lontano, più grande o più piccola.
-const TRIES = [];
-for (const z of [1, 0.88, 1.13]) for (const dx of [0, -0.2, 0.2, -0.38, 0.38]) for (const dy of [0, -0.16, 0.16, -0.32, 0.32]) TRIES.push([z, dx, dy]);
-TRIES.sort((a, b) => Math.hypot(a[1], a[2]) - Math.hypot(b[1], b[2]) || Math.abs(a[0] - 1) - Math.abs(b[0] - 1));
-
-// Sposta, ingrandisce e ruota il riquadro finché il disegno somiglia di più a una carta nota.
-function climb(im, start, other) {
-  const w = width(start), like = (q) => art.nearest(art.see(im, q), 1)[0].s;
-  const turn = (q, dx, dy, z, a) => { const m = middle(q), c = Math.cos(a) * z, s = Math.sin(a) * z; return q.map((p) => ({ x: m.x + dx + (p.x - m.x) * c - (p.y - m.y) * s, y: m.y + dy + (p.x - m.x) * s + (p.y - m.y) * c })); };
-  let best = start, top = -1;
-  const test = (q) => { const s = like(q); if (s > top + 1e-4) { top = s; best = q; return true; } return false; };
-  for (const z of [1, 0.93]) for (const dx of [0, -0.045, 0.045]) for (const dy of [0, -0.05, 0.05]) test(turn(start, dx * w, dy * w, z, 0));
-  if (other) test(other);
-  for (let d = 0.03; d > 0.004; d /= 2) for (let n = 0; n < 2; n++) {
+// Sposta, ingrandisce e ruota il contorno finché il disegno somiglia di più a una carta nota.
+function climb(im, start, wide) {
+  const w = width(start), move = (q, dx, dy, z, a) => { const m = middle(q), c = Math.cos(a) * z, s = Math.sin(a) * z; return q.map((p) => ({ x: m.x + dx + (p.x - m.x) * c - (p.y - m.y) * s, y: m.y + dy + (p.x - m.x) * s + (p.y - m.y) * c })); };
+  let best = start, top = like(im, start);
+  const test = (q) => { const s = like(im, q); if (s > top + 1e-4) { top = s; best = q; return true; } return false; };
+  if (wide) for (const z of [1, 0.93]) for (const dx of [0, -0.045, 0.045]) for (const dy of [0, -0.05, 0.05]) test(move(start, dx * w, dy * w, z, 0));
+  for (let d = 0.03; d > 0.004 && top > 0.35; d /= 2) for (let n = 0; n < 2; n++) {
     let moved = false;
-    for (const [x, y, z, a] of [[d, 0, 1, 0], [-d, 0, 1, 0], [0, d, 1, 0], [0, -d, 1, 0], [0, 0, 1 + d, 0], [0, 0, 1 - d, 0], [0, 0, 1, d * 0.7], [0, 0, 1, -d * 0.7]]) if (test(turn(best, x * w, y * w, z, a))) moved = true;
+    for (const [x, y, z, a] of [[d, 0, 1, 0], [-d, 0, 1, 0], [0, d, 1, 0], [0, -d, 1, 0], [0, 0, 1 + d, 0], [0, 0, 1 - d, 0], [0, 0, 1, d * 0.7], [0, 0, 1, -d * 0.7]]) if (test(move(best, x * w, y * w, z, a))) moved = true;
     if (!moved) break;
-    if (top < 0.35) break; // non c'è nulla di noto: inutile insistere
   }
-  best.like = top;
-  return best;
+  return Object.assign([...best], { like: top, score: start.score || 0 });
 }
-// Posto vuoto: dentro il riquadro non c'è un disegno.
+// Dentro il contorno non c'è un disegno: tasca vuota, foglio, tavolo.
 export function plain(im, q) {
   const m = middle(q), S = art.sample(im, q.map((p) => ({ x: m.x + (p.x - m.x) * 0.8, y: m.y + (p.y - m.y) * 0.8 })), 36, 50);
   let s = 0, t = 0, n = 0;
@@ -41,87 +34,130 @@ export function plain(im, q) {
   return Math.sqrt(t / n - (s / n) ** 2) < 20;
 }
 
-// pic: canvas con la foto; cells: riquadri attesi {x,y,w,h} in pixel della foto; step(i, carta) a ogni carta trovata.
-export async function scan(pic, cells, step, loose = false) {
-  await art.load();
-  const im = V.small(pic, pic.width, pic.height, Math.min(1600, (170 / cells[0].w) * Math.max(pic.width, pic.height))), k = im.k;
-  const found = [];
-  const judge = (i, q) => art.nearest(art.see(i, q), 1)[0].s;
-  const free = (q) => { const m = middle(q); return found.every((f) => Math.hypot(f.at.x - m.x, f.at.y - m.y) > width(q) * 0.55); };
-  // Dove deve stare ogni posto: prima la griglia sullo schermo, poi la disposizione vera, dedotta dalle carte già trovate.
-  const place = (i) => {
-    const c = cells[i], x = c.x + c.w / 2, y = c.y + c.h / 2, ok = found.filter((f) => f.like > 0.6), n = ok.length;
-    if (!n) return { x: x * k, y: y * k, z: 1, n };
-    const mean = (g) => ok.reduce((s, f) => s + g(f), 0) / n, from = (f) => ({ x: cells[f.cell].x + c.w / 2, y: cells[f.cell].y + c.h / 2 });
-    const ax = mean((f) => from(f).x), ay = mean((f) => from(f).y), bx = mean((f) => f.at.x), by = mean((f) => f.at.y);
-    // Minimi quadrati, tirati verso la griglia finché le carte trovate sono poche o tutte in fila.
-    // La griglia vera è in proporzione alle carte: se sono più grandi del riquadro, anche le distanze lo sono.
-    const pull = (c.w * c.w) / 4, z = mean((f) => width(f.small)) / (c.w * k);
-    let xx = pull, yy = pull, xy = 0, ux = pull * k * z, uy = 0, vx = 0, vy = pull * k * z;
-    for (const f of ok) {
-      const g = from(f), px = g.x - ax, py = g.y - ay, qx = f.at.x - bx, qy = f.at.y - by;
-      xx += px * px; yy += py * py; xy += px * py; ux += px * qx; uy += py * qx; vx += px * qy; vy += py * qy;
-    }
-    const det = xx * yy - xy * xy, dx = x - ax, dy = y - ay;
-    return { x: bx + ((ux * yy - uy * xy) * dx + (uy * xx - ux * xy) * dy) / det, y: by + ((vx * yy - vy * xy) * dx + (vy * xx - vx * xy) * dy) / det, z, n };
-  };
-  const seek = async (i, last) => {
-    const c = cells[i], at = place(i);
-    let best = null;
-    for (const [z, dx, dy] of TRIES) {
-      if (at.n > 2 && Math.hypot(dx, dy) > 0.25) break; // si sa già dove sta: cercare lontano porta fuori strada
-      const w = c.w * k * z * at.z, h = c.h * k * z * at.z;
-      const start = box(at.x + dx * c.w * k - w / 2, at.y + dy * c.h * k - h / 2, w, h);
-      const q = V.seek(im, start, c.w * k * 0.13, c.w * k, judge);
-      if (q && free(q) && (!best || q.like > best.like)) best = q;
-      if (best && best.like > 0.72) break;
-    }
-    // Tasche, riflessi, fondo dello stesso colore: il contorno inganna, allora si fa guidare dal disegno.
-    if (last && (!best || best.like < 0.8)) {
-      const w = c.w * k * at.z, h = c.h * k * at.z, q = climb(im, box(at.x - w / 2, at.y - h / 2, w, h), best);
-      if (free(q) && (!best || q.like > best.like + 0.03)) best = q;
-    }
-    await rest();
-    return best;
-  };
-  if (loose) { // foto dalla libreria: non si sa quanto la griglia riempie l'immagine, lo dice la prima carta trovata
-    const W = pic.width / 2, H = pic.height / 2, all = cells;
-    let top = null;
-    for (const z of [1, 0.86, 0.74, 0.62]) {
-      const at = all.map((c) => ({ x: W + (c.x - W) * z, y: H + (c.y - H) * z, w: c.w * z, h: c.h * z })), n = Math.floor(at.length / 2);
-      for (const i of [n, 0, at.length - 1]) {
-        cells = at;
-        const q = await seek(i);
-        if (q && (!top || q.like > top.like + 0.02)) top = { like: q.like, at };
-        if (q && q.like > 0.72) break;
-      }
-      if (top && top.like > 0.72) break;
-    }
-    cells = top ? top.at : all;
+// Occhiata dal vivo: i contorni delle carte che riconosce già, in pixel della sorgente.
+export function glance(src, w, h, most = 26) {
+  const im = V.small(src, w, h, 720), out = [];
+  let n = 0;
+  for (const g of guesses(im, { keep: 60 })) {
+    if (out.some((o) => clash(g.q, o))) continue;
+    if (++n > most + out.length) break;
+    const q = upright(im, g.q);
+    if (q.like > 0.5) out.push(q);
   }
-  const order = [...cells.keys()].sort((a, b) => mid(cells, a) - mid(cells, b)); // dal centro, dove la foto è più dritta
-  for (const pass of [0, 1]) {
-    for (const i of order) {
-      if (found.some((f) => f.cell === i)) continue;
-      const q = await seek(i, pass);
-      // Al primo giro tiene solo le certe; le altre si riprovano sapendo già come è disposta la griglia.
-      if (!q || (!pass && q.like < 0.6) || (q.like < 0.55 && plain(im, q))) { if (pass) step(i, null); continue; }
-      const one = { cell: i, at: middle(q), small: q, like: q.like, quad: q.map((p) => ({ x: p.x / k, y: p.y / k })) };
-      const s = session();
-      s.look(im, q);
-      let r = s.verdict();
-      if ((!r.sure || r.p < limit()) && width(one.quad) > 480) { // abbastanza grande da leggere anche il numero
-        try { await s.read(cut(pic, one.quad)); r = s.verdict(); } catch (e) { /* senza testo decide il disegno */ }
-      }
-      Object.assign(one, { card: r.list[0] || null, list: r.list, p: r.p, clues: r.clues, auto: !!r.sure && r.p >= limit() });
-      found.push(one);
-      step(i, one);
-      await rest();
-    }
-  }
-  return found.sort((a, b) => a.cell - b.cell);
+  return out.map((q) => zoom(q, 1 / im.k));
 }
-const mid = (cells, i) => Math.hypot(cells[i].x - cells.reduce((s, c) => s + c.x, 0) / cells.length, cells[i].y - cells.reduce((s, c) => s + c.y, 0) / cells.length);
+
+// pic: canvas con la foto; step(trovata, quante) a ogni carta. Restituisce le carte nell'ordine di lettura.
+export async function scan(pic, step = () => {}) {
+  await art.load();
+  const low = V.small(pic, pic.width, pic.height, 800), im = V.small(pic, pic.width, pic.height, 1600), z = im.k / low.k;
+  const list = guesses(low), found = [], weak = [];
+  await rest();
+  const size = () => { const l = found.map((f) => width(f)).sort((a, b) => a - b); return l[l.length >> 1]; };
+  const fits = (q, slack) => found.length < 2 || Math.abs(Math.log(width(q) / size())) < slack; // sullo stesso piano le carte sono grandi uguali
+  const free = (q) => !found.some((o) => clash(q, o));
+  const judge = (i, q) => Math.max(like(i, q), like(i, upside(q)));
+  const take = (q) => { found.push(q); step(zoom(q, 1 / im.k), found.length); };
+  let last = Date.now();
+  const begun = last;
+  const breathe = async () => { if (Date.now() - last > 60) { await rest(); last = Date.now(); } };
+  for (const g of list) {
+    const raw = zoom(g.q, z);
+    if (!free(raw) || !fits(raw, 0.45)) continue;
+    if (Date.now() - begun > 6000) break; // sfondo pieno di righe: bastano i contorni migliori
+    await breathe();
+    let q = upright(im, raw);
+    q.score = g.score;
+    if (q.like > 0.3) {
+      const w = width(raw), r = V.seek(im, q, w * 0.05, w, judge);
+      if (r) { const u = upright(im, r); if (u.like > q.like - 0.03) q = Object.assign(u, { score: g.score }); }
+    }
+    if (q.like > 0.6 && free(q)) take(q); else weak.push(q);
+  }
+  // Riflessi e bustine: il contorno c'è ma il disegno va cercato meglio.
+  const hope = (q) => q.like + (q.score >= 1.25 && fits(q, 0.25) ? 0.3 : 0); // prima i contorni netti e grandi come le altre carte
+  weak.sort((a, b) => hope(b) - hope(a));
+  const until = Date.now() + 2500;
+  for (const w of weak.slice(0, 20)) {
+    if (hope(w) < 0.36 || Date.now() > until) break;
+    if (!free(w) || !fits(w, 0.3)) continue;
+    await breathe();
+    let q = climb(im, w);
+    if (q.like < 0.55 || !free(q)) continue;
+    // Se lì c'è un contorno molto più netto, la carta è quella: resta anche se il disegno convince poco.
+    const clear = weak.filter((o) => o.score >= 1.3 && clash(o, q) && fits(o, 0.12)).sort((a, b) => b.like - a.like)[0];
+    if (clear && q.score < 1.3) { const c = climb(im, clear); q = free(c) ? Object.assign(c, { score: clear.score }) : q; }
+    take(q);
+  }
+  // Raccoglitore o carte in fila: fra i bordi delle tasche la carta si trova accanto alle altre.
+  for (let more = true, n = 0; more && n < 3; n++) {
+    more = false;
+    for (const s of spots(found, im)) {
+      if (!free(s) || plain(im, s)) continue;
+      await breathe();
+      const q = climb(im, upright(im, s), true);
+      if (q.like > 0.55 && free(q)) { take(q); more = true; }
+    }
+  }
+  // Rettangoli che sembrano carte ma non somigliano a nulla: te li mostra lo stesso, solo se il contorno è netto
+  // e grande come le altre: una tovaglia a quadri è piena di rettangoli.
+  weak.sort((a, b) => b.score - a.score);
+  if (found.filter((q) => q.like > 0.65).length > 1) for (const w of weak) {
+    if (w.score < 1.3 || !free(w) || !fits(w, 0.12) || plain(im, w)) continue;
+    const r = V.seek(im, w, width(w) * 0.04, width(w), () => 0);
+    if (!r || !free(r)) continue;
+    take(Object.assign(upright(im, r), { odd: true }));
+  }
+  const out = [], top = found.reduce((a, b) => (b.like > (a ? a.like : 0) ? b : a), null);
+  const sharp = (q) => q.odd || (q.score >= (found.length > 3 ? 1.1 : 1.3) && q !== top && top.like > 0.75 && Math.abs(Math.log(width(q) / width(top))) < 0.12);
+  for (const q of order(found)) {
+    const one = { quad: zoom(q, 1 / im.k), like: q.like };
+    const s = session(), faint = q.like < 0.62 && !sharp(q); // tovaglie, copertine, riflessi
+    s.look(im, q);
+    let r = s.verdict();
+    if (faint && q.like < 0.57 && r.p < 0.1) { step(one.quad, found.length, null); continue; }
+    if ((!r.sure || r.p < limit()) && width(one.quad) > 300) { // abbastanza grande da leggere anche il numero
+      try { await s.read(cut(pic, one.quad)); r = s.verdict(); } catch (e) { /* senza testo decide il disegno */ }
+    }
+    if (faint && r.p < 0.2) { step(one.quad, found.length, null); continue; }
+    Object.assign(one, { card: r.list[0] || null, list: r.list, p: r.p, clues: r.clues, auto: !!r.sure && r.p >= limit() });
+    out.push(one);
+    step(one.quad, found.length, one, out.length);
+    await rest();
+  }
+  return out;
+}
+// Posti accanto alle carte trovate, solo se fra loro c'è già una fila regolare.
+function spots(found, im) {
+  const ax = (q) => ({ m: middle(q), u: { x: (q[1].x - q[0].x + q[2].x - q[3].x) / 2, y: (q[1].y - q[0].y + q[2].y - q[3].y) / 2 }, v: { x: (q[3].x - q[0].x + q[2].x - q[1].x) / 2, y: (q[3].y - q[0].y + q[2].y - q[1].y) / 2 } });
+  const L = found.map(ax), pu = [], pv = [];
+  for (const a of L) for (const b of L) {
+    if (a === b) continue;
+    const uu = a.u.x ** 2 + a.u.y ** 2, vv = a.v.x ** 2 + a.v.y ** 2, dx = b.m.x - a.m.x, dy = b.m.y - a.m.y, i = (dx * a.u.x + dy * a.u.y) / uu, j = (dx * a.v.x + dy * a.v.y) / vv;
+    if (Math.abs(a.u.x * b.u.y - a.u.y * b.u.x) > uu * 0.1) continue;
+    if (i > 0.97 && i < 1.25 && Math.abs(j) < 0.1) pu.push(i);
+    if (j > 0.97 && j < 1.25 && Math.abs(i) < 0.12) pv.push(j);
+  }
+  if (pu.length + pv.length < 2) return [];
+  const mid = (l, o) => { const k = l.length ? l : o; return [...k].sort((a, b) => a - b)[k.length >> 1]; }, su = mid(pu, pv), sv = mid(pv, pu), out = [];
+  found.forEach((q, n) => {
+    for (const [i, j] of [[su, 0], [-su, 0], [0, sv], [0, -sv]]) {
+      const { u, v } = L[n], s = q.map((p) => ({ x: p.x + u.x * i + v.x * j, y: p.y + u.y * i + v.y * j }));
+      if (s.every((p) => p.x > -4 && p.y > -4 && p.x < im.w + 4 && p.y < im.h + 4) && !out.some((o) => clash(o, s))) out.push(s);
+    }
+  });
+  return out;
+}
+// Ordine di lettura: per righe, dall'alto a sinistra.
+function order(l) {
+  const rest = [...l].sort((a, b) => middle(a).y - middle(b).y), out = [];
+  while (rest.length) {
+    const y = middle(rest[0]).y, h = width(rest[0]) * 0.6, row = rest.filter((q) => middle(q).y - y < h);
+    out.push(...row.sort((a, b) => middle(a).x - middle(b).x));
+    for (const q of row) rest.splice(rest.indexOf(q), 1);
+  }
+  return out;
+}
 
 // Ritaglia prima la zona attorno alla carta: raddrizzare l'intera foto per ognuna costerebbe troppa memoria.
 export function piece(pic, quad) {
@@ -138,63 +174,77 @@ function cut(pic, quad) {
 }
 
 /* ---- schermata ---- */
-let host, on = {}, stream, busy = false;
+let host, on = {}, stream, busy = false, eye = null;
 const $ = (q) => host.querySelector(q);
-const LAYOUTS = { '3x3': [3, 3], '2x2': [2, 2], '1x3': [3, 1] };
-let layoutKey = LAYOUTS[localStorage.getItem('page')] ? localStorage.getItem('page') : '3x3';
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const count = (n) => (n === 1 ? '1 carta' : `${n} carte`);
 
 export function stop() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = host = null; busy = false;
+  if (eye) eye.width = 0;
+  stream = host = eye = null; busy = false;
 }
-const say = (t) => { if (host) $('.msg').textContent = t; };
+const say = (t) => { if (host && $('.msg').textContent !== t) $('.msg').textContent = t; };
+const points = (q, k, x, y) => q.map((p) => `${(p.x * k + x).toFixed(1)},${(p.y * k + y).toFixed(1)}`).join(' ');
 
-// Riquadri della griglia dentro uno spazio W x H, con un po' d'aria fra una carta e l'altra.
-export function grid(key, W, H, top = 0, fill = 0.96) {
-  const [cols, rows] = LAYOUTS[key], gap = 0.05;
-  const w = Math.min((W * fill) / (cols + (cols - 1) * gap), (H * fill) / ((rows + (rows - 1) * gap) * (88 / 63))), h = (w * 88) / 63;
-  const x0 = (W - w * (cols + (cols - 1) * gap)) / 2, y0 = top + (H - h * (rows + (rows - 1) * gap)) / 2;
-  return Array.from({ length: cols * rows }, (_, i) => ({ x: x0 + (i % cols) * w * (1 + gap), y: y0 + Math.floor(i / cols) * h * (1 + gap), w, h }));
-}
-
-// on: { one(), ready(), done(trovate, foto, posti), undo(), next() }
+// on: { one(), ready(), done(trovate, foto), undo(), next() }
 export async function start(el, handlers, icons) {
   stop();
   host = el; on = handlers;
   host.innerHTML = `<div class="cam many" data-phase="search"><video playsinline muted autoplay></video><svg class="cells"></svg>
     <div class="bar-top"><span class="ico"></span>${modes(true)}
     <label class="ico" aria-label="Usa una foto">${icons.photo}<input type="file" accept="image/*" hidden></label></div><p class="msg" role="status" aria-live="polite"></p>
-    <div class="panel"><div class="info"><p class="hint">Anche in un raccoglitore. I posti vuoti vanno bene.</p>
-    <div class="vers">${Object.entries({ '3x3': '3 × 3', '2x2': '2 × 2', '1x3': '3 in fila' }).map(([k, t]) => `<button data-page="${k}" aria-pressed="${k === layoutKey}">${t}</button>`).join('')}</div></div>
-    <div class="ctl"><button class="add shoot" disabled>Acquisisci tutte</button></div><div class="strip" aria-label="Appena scansionate"></div></div></div>`;
+    <div class="panel"><div class="info"><p class="hint">Metti le carte come vuoi, anche storte o girate, senza coprirle.</p></div>
+    <div class="ctl"><button class="add shoot" disabled>Acquisisci</button></div><div class="strip" aria-label="Appena scansionate"></div></div></div>`;
   $('[data-mode=one]').onclick = () => on.one();
   $('input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && !busy) fromFile(f); };
-  host.querySelectorAll('[data-page]').forEach((b) => { b.onclick = () => { layoutKey = b.dataset.page; localStorage.setItem('page', layoutKey); host.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', x === b)); layout(); }; });
   $('.shoot').onclick = capture;
   on.ready();
-  layout();
   say('Avvio la fotocamera…');
   const mine = host;
   art.load().catch(() => {});
   try {
-    // Chiede il massimo: con nove carte ogni pixel conta. Se il telefono non ci arriva, dà quello che ha.
+    // Chiede il massimo: con tante carte ogni pixel conta. Se il telefono non ci arriva, dà quello che ha.
     const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
     if (host !== mine) { st.getTracks().forEach((t) => t.stop()); return; }
     stream = st;
     $('video').srcObject = st;
     await $('video').play();
     if (host !== mine) return;
-    say('Allinea le carte nei riquadri');
+    say('Inquadra le carte');
     $('.shoot').disabled = false;
+    watch(mine);
   } catch (e) { if (host === mine) say('Fotocamera non disponibile: usa una foto'); }
 }
-function area() { const top = 84; return { W: host.clientWidth, top, H: host.clientHeight - $('.panel').offsetHeight - top - 8 }; }
-export function layout() {
-  if (!host || busy || !$('.cells')) return;
-  const { W, H, top } = area();
-  $('.cells').innerHTML = grid(layoutKey, W, H, top).map((c, i) => `<rect data-i="${i}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="6"/>`).join('');
+// Parte dell'immagine che si vede davvero, sopra al pannello: solo lì si cercano le carte.
+function seen(w, h) {
+  const W = host.clientWidth, H = host.clientHeight, k = Math.max(W / w, H / h), x = (w - W / k) / 2, y = (h - H / k) / 2;
+  return { k, x, y, w: W / k, h: Math.min(h - y, (H - $('.panel').offsetHeight + 6) / k) };
 }
+// Dal vivo segna le carte che vede, così sai prima di scattare se ci sono tutte.
+async function watch(mine) {
+  try { await art.load(); } catch (e) { return; } // senza impronte si può comunque scattare più tardi
+  let none = 0;
+  while (host === mine && !busy && stream) {
+    const v = $('video');
+    let ms = 0;
+    if (v.videoWidth && !document.hidden) {
+      const t = performance.now(), s = seen(v.videoWidth, v.videoHeight), z = 720 / Math.max(s.w, s.h);
+      eye = eye || V.makeCanvas(1, 1);
+      const W = Math.round(s.w * z), H = Math.round(s.h * z);
+      if (eye.width !== W || eye.height !== H) { eye.width = W; eye.height = H; }
+      eye.getContext('2d', { willReadFrequently: true }).drawImage(v, s.x, s.y, s.w, s.h, 0, 0, W, H);
+      const l = glance(eye, W, H);
+      ms = performance.now() - t;
+      $('.cells').innerHTML = l.map((q) => `<polygon class="live" points="${points(q, s.k / z, 0, 0)}"/>`).join('');
+      none = l.length ? 0 : none + 1;
+      say(l.length ? `Vedo ${count(l.length)}` : none > 6 ? 'Non vedo carte: più luce o più vicino' : 'Inquadra le carte');
+      $('.shoot').textContent = l.length ? `Acquisisci ${count(l.length)}` : 'Acquisisci';
+    }
+    await wait(Math.max(180, ms)); // non tiene il telefono sempre occupato
+  }
+}
+export function layout() { if (host && !busy && stream) $('.cells').innerHTML = ''; }
 
 async function capture() {
   const v = $('video'), mine = host;
@@ -216,13 +266,11 @@ async function capture() {
     if (host !== mine) return;
   }
   t.width = 0;
-  const pic = V.makeCanvas(v.videoWidth, v.videoHeight);
-  pic.getContext('2d').drawImage(v, 0, 0);
+  const s = seen(v.videoWidth, v.videoHeight), pic = V.makeCanvas(Math.round(s.w), Math.round(s.h));
+  pic.getContext('2d').drawImage(v, -s.x, -s.y);
   stream.getTracks().forEach((x) => x.stop());
   stream = null;
-  const W = host.clientWidth, H = host.clientHeight, k = Math.max(W / pic.width, H / pic.height), ox = (pic.width * k - W) / 2, oy = (pic.height * k - H) / 2;
-  const a = area(), cells = grid(layoutKey, a.W, a.H, a.top).map((c) => ({ x: (c.x + ox) / k, y: (c.y + oy) / k, w: c.w / k, h: c.h / k }));
-  await work(pic, cells, { k, ox, oy }, false);
+  await work(pic, { k: s.k, x: 0, y: 0 });
 }
 async function fromFile(file) {
   const mine = host, img = new Image(), src = URL.createObjectURL(file);
@@ -230,40 +278,42 @@ async function fromFile(file) {
   $('.shoot').disabled = true;
   say('Apro la foto…');
   img.src = src;
-  try { await img.decode(); } catch (e) { URL.revokeObjectURL(src); busy = false; say('Non riesco ad aprire questa foto'); return; }
+  try { await img.decode(); } catch (e) { URL.revokeObjectURL(src); busy = false; $('.shoot').disabled = !stream; if (stream) watch(mine); say('Non riesco ad aprire questa foto'); return; }
   if (host !== mine) return;
   const z = Math.min(1, 4000 / Math.max(img.naturalWidth, img.naturalHeight)), pic = V.makeCanvas(Math.round(img.naturalWidth * z), Math.round(img.naturalHeight * z));
   pic.getContext('2d').drawImage(img, 0, 0, pic.width, pic.height);
   URL.revokeObjectURL(src);
   if (stream) stream.getTracks().forEach((x) => x.stop());
   stream = null;
-  const a = area(), k = Math.min(a.W / pic.width, a.H / pic.height);
-  await work(pic, grid(layoutKey, pic.width, pic.height), { k, ox: -(a.W - pic.width * k) / 2, oy: -(a.top + (a.H - pic.height * k) / 2) }, true);
+  const W = host.clientWidth, top = 84, H = host.clientHeight - $('.panel').offsetHeight - top - 8, k = Math.min(W / pic.width, H / pic.height);
+  await work(pic, { k, x: (W - pic.width * k) / 2, y: top + (H - pic.height * k) / 2 });
 }
-async function work(pic, cells, { k, ox, oy }, loose) {
+async function work(pic, { k, x, y }) {
   const mine = host, svg = $('.cells');
   pic.className = 'shot';
-  Object.assign(pic.style, { width: `${pic.width * k}px`, height: `${pic.height * k}px`, left: `${-ox}px`, top: `${-oy}px` });
+  Object.assign(pic.style, { width: `${pic.width * k}px`, height: `${pic.height * k}px`, left: `${x}px`, top: `${y}px` });
   $('video').remove();
   $('.cam').prepend(pic);
   $('.cam').dataset.phase = 'read';
+  $('.shoot').textContent = 'Riconosco…';
   svg.innerHTML = '';
   sound.play('see');
-  let n = 0, seen = 0;
-  const step = (i, one) => {
+  // Prima compaiono i contorni, poi ognuno prende il suo colore: verde in collezione, giallo da riconoscere meglio.
+  const step = (quad, all, one, i) => {
     if (host !== mine) return;
-    say(`Riconosco: ${++n} di ${cells.length}`);
-    if (!one) return;
-    seen++;
-    svg.insertAdjacentHTML('beforeend', `<polygon class="${one.auto ? 'yes' : 'ask'}" points="${one.quad.map((p) => `${(p.x * k - ox).toFixed(1)},${(p.y * k - oy).toFixed(1)}`).join(' ')}"/>`);
+    const at = points(quad, k, x, y), old = [...svg.children].find((e) => e.getAttribute('points') === at);
+    if (one === undefined) { say(`Trovate ${count(all)}`); if (!old) svg.insertAdjacentHTML('beforeend', `<polygon class="live" points="${at}"/>`); return; }
+    if (!one) { if (old) old.remove(); return; }
+    say(`Riconosco: ${i} di ${all}`);
+    if (old) old.setAttribute('class', one.auto ? 'yes' : 'ask');
     sound.play(one.auto ? 'ok' : 'doubt');
   };
   say('Cerco le carte…');
   let found = [];
-  try { found = await scan(pic, cells, step, loose); } catch (e) { say('Non riesco ad analizzare la foto'); }
+  try { found = await scan(pic, step); } catch (e) { say('Non riesco ad analizzare la foto'); }
   if (host !== mine) return;
   busy = false;
-  $('.cam').dataset.phase = seen ? 'added' : 'search';
-  say(seen ? 'Fatto' : 'Nessuna carta trovata');
-  on.done(found, pic, cells.length);
+  $('.cam').dataset.phase = found.length ? 'added' : 'search';
+  say(found.length ? 'Fatto' : 'Nessuna carta trovata');
+  on.done(found, pic);
 }

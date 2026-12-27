@@ -129,6 +129,37 @@ export function nearest(E, k = 12) {
   for (const i of own.keys()) top.push({ i, s: likeness(E, i) });
   return top.sort((a, b) => b.s - a.s).slice(0, k);
 }
+// Solo quanto somiglia alla carta più vicina, circa tre volte più in fretta: serve a provare tanti contorni.
+// Primo passo su una parte dell'impronta, poi il conto intero sulle 500 più promettenti.
+const HEAD = 40;
+let part = null;
+const eq = new Int32Array(HEAD), tally = new Int32Array(512);
+export function closest(E) {
+  const { have, out, codes, scale } = db;
+  if (!part || part.length !== have) part = new Int32Array(have);
+  let lo = 1e9, hi = -1e9, best = -2;
+  for (let j = 0; j < HEAD; j++) eq[j] = Math.round(E[j] * 2000);
+  for (let r = 0, p = 0; r < have; r++, p += out) {
+    let s = 0;
+    for (let j = 0; j < HEAD; j++) s = (s + Math.imul(eq[j], codes[p + j])) | 0;
+    part[r] = s;
+    if (s > hi) hi = s; if (s < lo) lo = s;
+  }
+  const z = 511 / (hi - lo || 1);
+  tally.fill(0);
+  for (let r = 0; r < have; r++) tally[((part[r] - lo) * z) | 0]++;
+  let cut = 511;
+  for (let n = 0; cut > 0 && (n += tally[cut]) < 500;) cut--;
+  for (let r = 0; r < have; r++) {
+    if ((((part[r] - lo) * z) | 0) < cut) continue;
+    let s = 0;
+    for (let j = 0, p = r * out; j < out; j++) s += E[j] * codes[p + j];
+    if (s > best) best = s;
+  }
+  best /= scale;
+  for (const i of own.keys()) best = Math.max(best, likeness(E, i));
+  return best;
+}
 export function likeness(E, i) {
   const { out, codes, scale, row } = db;
   let s = 0;

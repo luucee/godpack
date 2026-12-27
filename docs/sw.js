@@ -1,11 +1,16 @@
-const V = 'godpack-1.4.0', IMG = 'godpack-img';
+const V = 'godpack-1.5.0', IMG = 'godpack-img';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'data/art.bin', 'icons/icon-180.png',
-  ...['app', 'art', 'catalog', 'chart', 'github', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'prices', 'recog', 'scan', 'sound', 'store', 'sync', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
+  ...['app', 'art', 'catalog', 'chart', 'github', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'prices', 'recog', 'scan', 'sound', 'spread', 'store', 'sync', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V)
   .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
-  .then((ks) => Promise.all(ks.filter((k) => k !== V && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  const old = (await caches.keys()).filter((k) => k !== V && k !== IMG);
+  await Promise.all(old.map((k) => caches.delete(k)));
+  await self.clients.claim();
+  // Fino alla 1.3 l'app non aveva un pulsante per aggiornarsi: la riapre da qui sulla versione nuova.
+  if (old.some((k) => /^godpack-1\.[0-3]\./.test(k))) for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
+})()));
 
 async function cacheFirst(req, name, max) {
   const c = await caches.open(name);

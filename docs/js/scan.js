@@ -175,7 +175,7 @@ function look() {
   if (!v || v.readyState < 2 || !v.videoWidth) return;
   const now = performance.now(), rect = frameInVideo(v);
   // Finché non è sicura di guardare una carta nota, sceglie il contorno anche in base al disegno.
-  const judge = like0 < 0.6 && !DONE.includes(phase) ? (im, q) => art.nearest(art.see(im, q), 1)[0].s : null;
+  const judge = like0 < 0.6 && !DONE.includes(phase) ? known : null;
   // Se nella cornice non trova nulla di noto, cerca anche una carta più lontana; poi continua a seguirla.
   lost = like0 > 0.6 ? 0 : lost || now;
   const far = tiny || (!!lost && now - lost > 600);
@@ -192,9 +192,10 @@ function look() {
   if (!quad) {
     outline(null);
     miss = miss || now;
+    if (!DONE.includes(phase)) like0 = 0; // persa: torna a cercarla ovunque e con qualsiasi rotazione
     // Dopo «Aggiunta» passa subito alla prossima; se invece devi ancora decidere, sopporta un tremolio.
-    if (phase !== 'search' && now - miss > ({ added: 700, again: 700, read: 1000 }[phase] || 1300)) {
-      const fast = phase === 'read' && s.frames >= 4 && like0 > 0.5;
+    if (phase !== 'search' && now - miss > ({ added: 450, again: 450, read: 1000 }[phase] || 1300)) {
+      const fast = phase === 'read' && s.frames >= 4 && s.best > 0.5;
       reset();
       if (fast) say('Troppo veloce: rimettila un attimo');
     }
@@ -208,13 +209,18 @@ function look() {
 
   if (DONE.includes(phase)) {
     // Confronta con l'aspetto che aveva quando l'ha riconosciuta: vale anche se l'hai scelta tu a mano.
-    const like = s && s.locked ? s.same(im, shrink(quad)) : null;
-    if (like !== null && like < 0.4 && calm < 12) { if (++other >= (phase === 'added' || phase === 'again' ? 2 : 4)) { reset(); return; } } else other = 0;
+    if (s && s.locked && calm < 12 && s.other(im, shrink(quad))) { if (++other >= (phase === 'added' || phase === 'again' ? 2 : 4)) { reset(); return; } } else other = 0;
     if (!other) keep(v, quad);
     return;
   }
   if (phase === 'search') { s = session(); since = now; best && !best.taken && (best.c.width = 0); best = null; sharpest = 0; textAt = 0; streak = 0; go('read'); }
   like0 = s.look(im, shrink(quad));
+  if (s.swapped && !on.target) { // carta cambiata prima della risposta: quella di prima, se era chiara, resta fra le dubbie
+    const l = s.verdict().list;
+    if (s.frames > 5 && s.best > 0.62 && best && l.length) doubt(l);
+    reset();
+    return;
+  }
   keep(v, quad);
   if (on.target) { // foto nuova di una carta che hai già: basta che sia lei, o che tu insista
     const like = s.is(im, shrink(quad), on.target);
@@ -238,6 +244,12 @@ function look() {
     else if (s.reads >= 3) say('Non la trovo: premi Scatta per tenerla da parte', true);
   }
 }
+const known = (im, q) => art.closest(art.see(im, q));
+// Su una foto ferma: la carta comunque sia girata, oppure null.
+function anyWay(pic) {
+  const im = V.small(pic, pic.width, pic.height, 640), q = V.turned(im, known, { tries: 20, min: 0.15 });
+  return q && q.like > 0.4 ? q.map((p) => ({ x: p.x / im.k, y: p.y / im.k })) : null;
+}
 const STEADY = 6; // fotogrammi di fila sulla stessa carta che valgono quanto un'affidabilità sopra soglia
 
 // Che cosa correggere nell'inquadratura; solo se il riconoscimento tarda.
@@ -251,7 +263,7 @@ function advice(im, q, rect, quad, calm, now) {
   for (let i = 0; i < S.length; i += 3) { const l = 0.3 * S[i] + 0.59 * S[i + 1] + 0.11 * S[i + 2]; sum += l; if (l > 246) white++; }
   if (sum / 450 < 48) return 'Poca luce: avvicinati a una lampada';
   if (white / 450 > 0.12) return 'C’è un riflesso: inclina un po’ la carta';
-  if (w < rect.w * 0.6) return 'Avvicinati un po’';
+  if (w < rect.w * 0.6 && Math.abs(quad[1].y - quad[0].y) < w * 0.35) return 'Avvicinati un po’';
   return '';
 }
 
@@ -266,7 +278,7 @@ async function snap() {
     const rect = frameInVideo(v), pic = V.makeCanvas(v.videoWidth, v.videoHeight);
     pic.getContext('2d').drawImage(v, 0, 0);
     v.pause();
-    const quad = phase === 'read' && lastQuad ? V.findFrom(pic, pic.width, pic.height, lastQuad) : V.findNear(pic, pic.width, pic.height, rect);
+    const quad = phase === 'read' && lastQuad ? V.findFrom(pic, pic.width, pic.height, lastQuad) : (art.ready() && anyWay(pic)) || V.findNear(pic, pic.width, pic.height, rect);
     if (best && !best.taken) best.c.width = 0;
     best = { c: pic, quad }; sharpest = Infinity;
     outline(quad);
@@ -357,7 +369,9 @@ async function fromFile(file) {
   const pic = V.makeCanvas(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
   pic.getContext('2d').drawImage(img, 0, 0, pic.width, pic.height);
   URL.revokeObjectURL(src);
-  const quad = V.findAnywhere(pic, pic.width, pic.height);
+  await art.load().catch(() => {});
+  if (host !== mine) return;
+  const quad = (art.ready() && anyWay(pic)) || V.findAnywhere(pic, pic.width, pic.height);
   const handlers = on;
   stop();
   host = mine; on = handlers;

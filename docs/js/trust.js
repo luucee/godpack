@@ -6,6 +6,9 @@ const KEY = 'trust', KEEP = 400;
 
 // Pesi di partenza: base, disegno e distacco stimati da tools/build_art.py su carte mai viste; numero e nome fissati a mano.
 export const PRIOR = [-2.64, 1.84, 2.12, 4, 1.2];
+// Prove fatte prima di pubblicare: sopra 0,95 ne era giusto il 99,2%. Contano come un centinaio di tue conferme,
+// così una correzione isolata non manda in dubbio tutte le carte seguenti; dalla seconda la soglia sale.
+const TESTED = 110, CLEAR = { x: { art: 0.95, gap: 0.4, num: 0, name: 0 }, ok: true, n: 80 };
 const PULL = 3; // quanto i pesi restano legati a quelli di partenza finché le conferme sono poche
 
 // clues: { art: somiglianza 0..1 (null se il catalogo non ha l'immagine), gap: distacco dalla seconda, num: numero letto 0..1, name: nome letto 0/1 }
@@ -16,13 +19,15 @@ export const chance = (clues, w = PRIOR) => sigmoid(dot(w, row(clues)));
 
 // Regressione logistica vicina ai pesi di partenza (metodo di Newton).
 export function fit(events, prior = PRIOR) {
-  const n = prior.length, X = events.map((e) => row(e.x));
+  const n = prior.length;
   let w = prior.slice();
   if (!events.length) return w;
+  events = [CLEAR, ...events];
+  const X = events.map((e) => row(e.x));
   for (let step = 0; step < 12; step++) {
     const g = w.map((v, i) => -PULL * (v - prior[i])), H = w.map((_, i) => w.map((__, j) => (i === j ? PULL : 0)));
     X.forEach((x, k) => {
-      const p = sigmoid(dot(w, x)), d = (events[k].ok ? 1 : 0) - p, q = p * (1 - p);
+      const p = sigmoid(dot(w, x)), m = events[k].n || 1, d = ((events[k].ok ? 1 : 0) - p) * m, q = p * (1 - p) * m;
       for (let i = 0; i < n; i++) { g[i] += d * x[i]; for (let j = 0; j < n; j++) H[i][j] += q * x[i] * x[j]; }
     });
     const d = solve(H, g), size = Math.max(...d.map(Math.abs));
@@ -51,7 +56,7 @@ export function threshold(events) {
   for (let k = Math.round(LOWEST * 100); k < HIGHEST * 100; k++) {
     const t = k / 100;
     const above = events.filter((e) => e.p >= t);
-    if (share(above, 20) > WRONG + 1e-9) continue;
+    if (t < START - 1e-9 ? share(above, 20) > WRONG + 1e-9 : (above.filter((e) => !e.ok).length + 0.9) / (above.length + TESTED) > WRONG) continue;
     // Per scendere sotto il punto di partenza servono prove proprio in quella fascia: circa 18 conferme giuste.
     if (t < START - 1e-9 && share(above.filter((e) => e.p < START), 2) > WRONG + 1e-9) continue;
     return t;

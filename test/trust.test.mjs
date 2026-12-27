@@ -15,12 +15,15 @@ test('senza conferme pesi e soglia restano quelli di partenza', () => {
   assert.deepEqual(fit([]), PRIOR);
   assert.equal(threshold([]), START);
 });
-test('molte conferme abbassano la soglia, un errore la alza', () => {
+test('molte conferme abbassano la soglia, gli errori ripetuti la alzano', () => {
   const ok = Array.from({ length: 40 }, () => ({ p: 0.88, ok: true }));
   assert.ok(threshold(ok) <= 0.88 && threshold(ok) >= LOWEST);
   assert.equal(threshold(ok.slice(0, 5)), START, 'poche conferme non bastano');
-  assert.ok(threshold([{ p: 0.97, ok: false }]) > 0.97);
-  assert.ok(threshold([{ p: 0.999, ok: false }]) <= HIGHEST);
+  assert.equal(threshold([{ p: 0.97, ok: false }]), START, 'un errore isolato non blocca l’ingresso automatico');
+  assert.ok(threshold([{ p: 0.97, ok: false }, { p: 0.96, ok: false }]) > 0.96);
+  assert.ok(threshold(Array(5).fill({ p: 0.999, ok: false })) <= HIGHEST);
+  const one = [{ x: strong, ok: false }], w = fit(one);
+  assert.ok(chance(strong, w) > threshold([{ p: chance(strong, w), ok: false }]), 'dopo una correzione le carte chiare entrano ancora da sole');
 });
 test('i pesi imparano da conferme e correzioni', () => {
   const x = { art: 0.8, gap: 0.12, num: 0, name: 0 };

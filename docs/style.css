@@ -217,7 +217,7 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
 .rm{position:absolute;right:0;top:0;bottom:0;width:92px;color:#fff;font-weight:600;background:#c8342a}
 .swipe.wide .rm{font-size:18px}
 .cells{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.cells rect{fill:rgba(255,255,255,.05);stroke:#fff;stroke-width:2;stroke-dasharray:10 7}
+.cells .live{stroke:#fff;fill:rgba(255,255,255,.12);animation:none!important}
 .cells polygon{stroke-width:4;stroke-linejoin:round;animation:rise .25s ease-out}
 .cells .yes{stroke:#4fe08f;fill:rgba(79,224,143,.18)}
 .cells .ask{stroke:#ffd34d;fill:rgba(255,211,77,.18)}
@@ -310,4 +310,9 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
 .ver{position:absolute;right:8px;top:calc(6px + env(safe-area-inset-top));min-height:44px;padding:0 8px;display:flex;align-items:center;gap:5px;font-size:13px;color:#b4c0da}
 .ver .i{width:16px;height:16px}
 .spin .i{animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
-.many[data-phase=search] .strip{display:none}
+.many:not([data-phase=added]) .strip{display:none}
+.badge.alert{background:#ff3b30!important;color:#fff!important}
+#tabs .badge{left:calc(50% + 5px);top:1px;min-width:21px;height:21px;border-radius:11px;padding:0 6px;font-size:13px;line-height:21px;font-style:normal;box-shadow:0 0 0 2px var(--bg)}
+.pop{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{from{transform:scale(.3)}}
+.item .new{font:700 11px/16px -apple-system,system-ui,sans-serif;background:var(--blue);color:var(--on-blue);border-radius:8px;padding:0 6px;margin-left:4px;display:inline-block;vertical-align:1px}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}

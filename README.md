@@ -14,8 +14,8 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 
 ## Come funziona
 
-- **Singola**: la fotocamera riconosce di continuo. Quando la cornice diventa verde la carta è già in collezione e compare nella striscia in basso; «Annulla» la toglie. La stessa carta lasciata lì non viene contata due volte: per i doppioni c'è «Un'altra copia».
-- **Multipla**: una pagina intera (3 × 3, 2 × 2 o 3 in fila), dal vivo o da una foto.
+- **Singola**: la fotocamera riconosce di continuo, comunque sia girata la carta. Quando la cornice diventa verde la carta è già in collezione e compare nella striscia in basso; «Annulla» la toglie. La stessa carta lasciata lì non viene contata due volte: per i doppioni c'è «Un'altra copia».
+- **Multipla**: più carte insieme su un tavolo o in un raccoglitore, dal vivo o da una foto. Nessuno schema: trova da sola quante sono e dove sono, anche storte, di lato o capovolte. Non devono coprirsi.
 - **Da riconoscere meglio**: le carte in dubbio non si perdono. Foto e possibili carte aspettano qui, con un avviso in cima alla Collezione. «Scatta» forza un esito quando il riconoscimento automatico non parte.
 - **Riconoscimento**: ogni carta del catalogo ha un'impronta di 128 byte del disegno (`docs/data/art.bin`). L'impronta trova la carta; nome e numero, letti con Tesseract, decidono fra quelle che si somigliano. Tutto sul telefono.
 - **Affidabilità**: una percentuale ricavata da quattro indizi (disegno, distacco dalla seconda, numero, nome). Pesi e soglia, che parte dal 95%, si adattano a conferme e correzioni.
@@ -48,8 +48,9 @@ Tutte su immagini di carte rese storte, sfocate e con riflessi, con una fotocame
 | Prova | Risultato |
 |---|---|
 | Carta singola da foto | 170 su 174 riconosciute con certezza, nessuna sbagliata |
-| Dal vivo, tenuta in mano: tremolio, riflessi, poca luce, bustina, lontana, inclinata; processore 3 volte più lento | 45 su 48 entrate da sole, di solito entro 1,5 s; 1 in dubbio, 2 non lette in tempo, nessuna sbagliata |
-| Pagine 3 × 3 su tavolo, nel raccoglitore, da libreria | 133 su 136 giuste; 116 entrate da sole, nessuna sbagliata |
+| Dal vivo, tenuta in mano: tremolio, riflessi, poca luce, bustina, lontana, inclinata, girata; processore 3 volte più lento | 58 su 60 entrate da sole, di solito entro 1 s; le altre 2 fra le dubbie, nessuna sbagliata |
+| Da 1 a 12 carte sparse e girate a caso, cinque sfondi | 303 su 303 trovate, 297 giuste; 273 entrate da sole, nessuna sbagliata |
+| Pagine 3 × 3 su tavolo, nel raccoglitore, da libreria | 136 su 136 trovate, 132 giuste; 119 entrate da sole, nessuna sbagliata |
 | Carte mai viste durante la taratura, solo disegno | 96,9% al primo posto; sopra il 95% di affidabilità ne è giusto il 99,2% |
 
 ## Sviluppo
