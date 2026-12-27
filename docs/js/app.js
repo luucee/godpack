@@ -16,7 +16,7 @@ import { small } from './vision.js';
 import { lineChart } from './chart.js';
 import { norm } from './match.js';
 
-const PC = false; // sito di consultazione e sincronizzazione: si accende quando il sito è pronto
+const PC = true; // dal computer lo stesso indirizzo apre il sito di consultazione
 const view = document.getElementById('view'), sheet = document.getElementById('sheet'), shade = document.getElementById('shade');
 const items = new Map(), wish = new Map();
 let days = [], tab = 'home', openSet = null, busy = '', limit = 80;
@@ -584,7 +584,7 @@ function more() {
       <h2>${icon('bulb')}Come migliorarlo</h2><ul class="facts"><li>Scansiona e conferma le carte senza immagine: la tua foto diventa il riferimento e la volta dopo le riconosco dal disegno. <span id="taught"></span></li>
       <li>Per le carte di pregio imposta «Il tuo prezzo» dalla scheda.</li>
       <li>Segnala a TCGdex le immagini e i dati mancanti: la correzione arriva a tutti. <a class="back" href="https://github.com/tcgdex/cards-database/issues" target="_blank" rel="noopener">Apri una segnalazione</a></li></ul></section>
-    <section class="pane"><h2>${icon('info')}Informazioni</h2><p class="mute">Catalogo di ${cat.cards.length.toLocaleString('it-IT')} carte da TCGdex. Il riconoscimento avviene sul telefono: le foto non vengono inviate. App personale non affiliata a Nintendo, The Pokémon Company o Cardmarket. Nomi, marchi e immagini delle carte sono dei rispettivi titolari.</p><p><a class="back" href="LICENZE-TERZE-PARTI.txt" target="_blank" rel="noopener">Licenze del software incluso</a></p></section><p class="version">Godpack ${VERSION} · ${DATE}<br><span id="fresh">${navigator.onLine ? 'Controllo aggiornamenti…' : 'Sei offline'}</span></p>`;
+    <section class="pane"><h2>${icon('info')}Informazioni</h2><p class="mute">Catalogo di ${cat.cards.length.toLocaleString('it-IT')} carte da TCGdex. Il riconoscimento avviene sul telefono: le foto escono dal telefono solo se colleghi un repository. App personale non affiliata a Nintendo, The Pokémon Company o Cardmarket. Nomi, marchi e immagini delle carte sono dei rispettivi titolari.</p><p><a class="back" href="LICENZE-TERZE-PARTI.txt" target="_blank" rel="noopener">Licenze del software incluso</a></p></section><p class="version">Godpack ${VERSION} · ${DATE}<br><span id="fresh">${navigator.onLine ? 'Controllo aggiornamenti…' : 'Sei offline'}</span></p>`;
   bindSync();
   checkUpdate();
   art.load().then(() => { const n = view.querySelector('#noimg'), t = view.querySelector('#taught'); if (n) n.textContent = plural(art.missing(), 'carta', 'carte'); if (t && art.taught()) t.textContent = `Ne ho già imparate ${art.taught()}.`; }).catch(() => { const n = view.querySelector('#noimg'); if (n) n.textContent = 'Alcune carte'; });

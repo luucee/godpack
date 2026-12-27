@@ -22,7 +22,18 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 - **La tua foto**: ritagliata sull'immagine del catalogo e uniformata nella luce, si vede nella scheda della carta. Le icone usano sempre l'immagine del catalogo.
 - **Rimuovere**: scorri una carta verso sinistra. Per qualche secondo puoi annullare.
 - **Prezzi**: guida prezzi giornaliera di Cardmarket, ripubblicata dall'API gratuita TCGdex. L'API ufficiale di Cardmarket non è aperta ai privati.
-- **Dati**: collezione e foto (circa 0,25 MB a carta) restano nel telefono (IndexedDB). La copia di sicurezza, con o senza foto, si fa da *Altro*.
+- **Dati**: collezione e foto (circa 0,25 MB a carta) restano nel telefono (IndexedDB), a meno che tu scelga di sincronizzarle. La copia di sicurezza, con o senza foto, si fa da *Altro*.
+
+## Dal computer
+
+Lo stesso indirizzo, aperto da un computer, mostra il sito di consultazione: valore nel tempo, carte in griglia o tabella, espansioni con le mancanti e la loro storia, Pokédex, illustratori e una scheda per ogni carta. È in sola lettura.
+
+1. Sull'iPhone: *Altro › Consulta dal PC › Collega un repository*. Serve un repository GitHub, meglio **privato**, e un token che possa scriverci (Contents: *Read and write*). Da lì in poi l'app invia da sola le novità quando la apri o aggiungi carte.
+2. Sul computer: scrivi lo stesso repository e, se è privato, un token di sola lettura. Puoi configurarne più di uno.
+
+I token restano nel telefono e nel browser e vengono inviati solo a GitHub. Un repository pubblico si apre senza token, anche con `pc/?repo=nome/repository`, ma lo vedono tutti. Senza collegamento la collezione non esce dal telefono.
+
+La storia delle espansioni è ricavata dal catalogo (date, carte segrete, prime apparizioni, illustratori). Descrizioni e disegni ufficiali dei Pokémon arrivano da PokeAPI.
 
 ## Limiti
 
@@ -65,6 +76,7 @@ Aggiornare il catalogo quando esce un set nuovo:
 ```bash
 git clone --depth 1 https://github.com/tcgdex/cards-database.git /tmp/cards-database
 python3 -I tools/build_catalog.py /tmp/cards-database
+python3 -I tools/build_extra.py /tmp/cards-database   # illustratori e Pokédex per il sito: sempre insieme al catalogo
 ```
 
 Poi ricalcola le impronte dalle miniature TCGdex, una per carta con nome `<id>.webp` (servono numpy e Pillow):
