@@ -14,8 +14,9 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 
 ## Come funziona
 
-- **Una carta alla volta**: la fotocamera riconosce di continuo. Quando la cornice diventa verde si accende **Aggiungi**: nulla entra in collezione finché non lo tocchi. Suoni ed effetti segnano le fasi; l'altoparlante in alto li spegne.
-- **Più carte insieme**: la griglia in alto apre la scansione di una pagina (3 × 3, 2 × 2 o 3 in fila), dal vivo o da una foto. Le carte affidabili entrano da sole, le altre vanno in **Da confermare**.
+- **Singola**: la fotocamera riconosce di continuo. Quando la cornice diventa verde la carta è già in collezione e compare nella striscia in basso; «Annulla» la toglie. La stessa carta lasciata lì non viene contata due volte: per i doppioni c'è «Un'altra copia».
+- **Multipla**: una pagina intera (3 × 3, 2 × 2 o 3 in fila), dal vivo o da una foto.
+- **Da riconoscere meglio**: le carte in dubbio non si perdono. Foto e possibili carte aspettano qui, con un avviso in cima alla Collezione. «Scatta» forza un esito quando il riconoscimento automatico non parte.
 - **Riconoscimento**: ogni carta del catalogo ha un'impronta di 128 byte del disegno (`docs/data/art.bin`). L'impronta trova la carta; nome e numero, letti con Tesseract, decidono fra quelle che si somigliano. Tutto sul telefono.
 - **Affidabilità**: una percentuale ricavata da quattro indizi (disegno, distacco dalla seconda, numero, nome). Pesi e soglia, che parte dal 95%, si adattano a conferme e correzioni.
 - **La tua foto**: ritagliata sull'immagine del catalogo e uniformata nella luce, si vede nella scheda della carta. Le icone usano sempre l'immagine del catalogo.
@@ -46,9 +47,9 @@ Tutte su immagini di carte rese storte, sfocate e con riflessi, con una fotocame
 
 | Prova | Risultato |
 |---|---|
-| Carta singola | 170 su 174 riconosciute con certezza, nessuna sbagliata |
-| Dal vivo, tre sfondi, processore fino a 4 volte più lento | 21 su 21, entro 0,4 s da carta ferma |
-| Pagine 3 × 3 su tavolo, nel raccoglitore, da libreria | 167 su 169 giuste; 147 entrate da sole, nessuna sbagliata |
+| Carta singola da foto | 170 su 174 riconosciute con certezza, nessuna sbagliata |
+| Dal vivo, tenuta in mano: tremolio, riflessi, poca luce, bustina, lontana, inclinata; processore 3 volte più lento | 45 su 48 entrate da sole, di solito entro 1,5 s; 1 in dubbio, 2 non lette in tempo, nessuna sbagliata |
+| Pagine 3 × 3 su tavolo, nel raccoglitore, da libreria | 133 su 136 giuste; 116 entrate da sole, nessuna sbagliata |
 | Carte mai viste durante la taratura, solo disegno | 96,9% al primo posto; sopra il 95% di affidabilità ne è giusto il 99,2% |
 
 ## Sviluppo
@@ -70,6 +71,8 @@ Poi ricalcola le impronte dalle miniature TCGdex, una per carta con nome `<id>.w
 ```bash
 python3 -I tools/build_art.py docs/data/catalog.json <cartella-miniature> docs/data/art.bin
 ```
+
+**Aggiornamenti**: il numero in alto nella Collezione, o *Altro › Controlla aggiornamenti*, installa subito l'ultima versione.
 
 Dopo ogni modifica alza la versione in `docs/js/version.js` e in `docs/sw.js`: `npm test` controlla che coincidano.
 

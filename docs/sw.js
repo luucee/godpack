@@ -1,6 +1,6 @@
-const V = 'godpack-1.3.0', IMG = 'godpack-img';
+const V = 'godpack-1.4.0', IMG = 'godpack-img';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'data/art.bin', 'icons/icon-180.png',
-  ...['app', 'art', 'catalog', 'chart', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'prices', 'recog', 'scan', 'sound', 'store', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
+  ...['app', 'art', 'catalog', 'chart', 'github', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'prices', 'recog', 'scan', 'sound', 'store', 'sync', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V)
   .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
@@ -21,7 +21,7 @@ async function cacheFirst(req, name, max) {
 
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || u.search === '?fresh') return;
   if (u.origin === location.origin) e.respondWith(cacheFirst(e.request, V));
   else if (u.host === 'assets.tcgdex.net') e.respondWith(cacheFirst(e.request, IMG, 1500));
 });

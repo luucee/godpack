@@ -140,13 +140,12 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
 .bar-top{position:absolute;left:8px;right:8px;top:calc(4px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:6px;z-index:2}
 .cam .ico{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
 .ico svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.cam .msg{padding:5px 14px;border-radius:16px;background:rgba(8,13,26,.75);text-align:center;font-size:15px;font-weight:600;min-width:0}
+.cam .msg{position:absolute;left:50%;transform:translateX(-50%);top:calc(53px + env(safe-area-inset-top));white-space:nowrap;z-index:2;padding:6px 16px;border-radius:16px;background:rgba(8,13,26,.75);text-align:center;font-size:15px;font-weight:600;min-width:0}
 .cam .msg:empty{visibility:hidden}
 .cam[data-phase=ok] .msg,.cam[data-phase=added] .msg{background:#4fe08f;color:#06210f}
 .cam[data-phase=choose] .msg{background:#ffd34d;color:#241a00}
-.cam>.msg{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);white-space:nowrap;z-index:2}
 .panel{position:absolute;left:0;right:0;bottom:0;background:var(--card);color:var(--ink);border-radius:18px 18px 0 0;padding:12px 14px 10px;z-index:2}
-.info{height:96px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.info{height:100px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .steps{display:flex;gap:6px;list-style:none;margin:0 0 9px;padding:0;font-size:12px;color:var(--mute)}
 .steps li{flex:1;border-top:4px solid var(--line);padding-top:4px;border-radius:2px;text-align:center}
 .steps .done{border-color:var(--up)}
@@ -163,7 +162,7 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
 .hit .end{text-align:right;flex:none}
 .hit strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 .hit .end button{color:var(--blue);font-size:14px;min-height:32px;padding:0 0 0 12px}
-.vers{display:flex;gap:6px;overflow-x:auto;margin:5px -14px 0;padding:0 14px;scrollbar-width:none;flex:none}
+.vers{display:flex;gap:6px;overflow-x:auto;margin:6px -14px 0;padding:0 14px;scrollbar-width:none;flex:none}
 .vers::-webkit-scrollbar,.picks::-webkit-scrollbar{display:none}
 .vers button{flex:none;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .vers [aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
@@ -185,7 +184,7 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
 .tray:has(.thumb){border:0}
 .tray .thumb{width:39px;height:54px}
 .tray .badge{position:absolute;right:-8px;top:-8px;min-width:21px;height:21px;border-radius:11px;background:var(--blue);color:var(--on-blue);font:700 13px/21px -apple-system,system-ui,sans-serif;text-align:center;padding:0 5px}
-.cam .find{color:var(--blue);flex-direction:column;font-size:12px;width:48px;height:54px}
+
 .ghost{position:fixed;width:120px;z-index:15;border-radius:7px;box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.beam,.frame>i,.tick,.hit,.add{animation:none!important}.cam[data-phase=ok] .tick{opacity:0}}
 .cam .off{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:28px;text-align:center;gap:12px;background:#0a0f1c}
@@ -265,3 +264,50 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
   #sheet{left:50%;right:auto;width:620px;margin-left:-310px}
   .btn{max-width:420px;margin-left:auto;margin-right:auto}
 }
+.switch{display:flex;justify-content:space-between;align-items:center;min-height:48px;gap:12px}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;margin:0;transition:background .2s}
+.switch input::after{content:'';position:absolute;left:2px;top:2px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.switch input:checked{background:#17a35f}.switch input:checked::after{transform:translateX(20px)}
+.guide{list-style:none;counter-reset:g;margin:0;padding:0}
+.guide>li{counter-increment:g;position:relative;padding:0 0 18px 38px}
+.guide>li::before{content:counter(g);position:absolute;left:0;top:-2px;width:26px;height:26px;border-radius:50%;background:var(--soft);text-align:center;font:600 14px/26px -apple-system,system-ui,sans-serif}
+.guide p{font-size:14px;color:var(--mute);margin:3px 0 8px}
+/* scansione: selettore, aiuti, striscia */
+.modes{display:flex;background:rgba(8,13,26,.72);border-radius:20px;padding:3px}
+.modes button{min-height:38px;padding:0 18px;border-radius:17px;font-weight:600;color:#c9d3ea}
+.modes [aria-pressed=true]{background:#fff;color:#101a30}
+.aids{position:absolute;left:6px;right:6px;bottom:100%;margin-bottom:12px;display:flex;justify-content:space-between;pointer-events:none}
+.aid{pointer-events:auto;width:56px;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:16px;background:rgba(8,13,26,.72);color:#fff;font-size:12px}
+.aid svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.cam:not([data-phase=search]):not([data-phase=read]) .snap{visibility:hidden}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.cam[data-phase=added]{box-shadow:inset 0 0 0 6px #4fe08f}
+.cam[data-phase=added] .tick{animation:pop .85s ease-out}
+.cam[data-phase=added] .tick svg{animation:draw .3s .12s ease-out forwards}
+.cam[data-phase=again]{--edge:#9fb4dd}.cam[data-phase=choose]{--edge:#ffd34d}
+.cam[data-phase=choose] .quad.live polygon{stroke-width:6;fill:rgba(255,211,77,.16)}
+.strip{display:flex;gap:9px;align-items:center;height:66px;margin:8px -14px 0;padding:6px 14px 0;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}
+.strip::-webkit-scrollbar{display:none}.strip p{font-size:13px;margin:auto}
+.snapd{position:relative;flex:none;animation:rise .25s ease-out}.snapd .thumb{width:39px;height:54px}
+.mark{position:absolute;right:-5px;bottom:-3px;min-width:19px;height:19px;border-radius:10px;padding:0 4px;background:#17a35f;color:#fff;font:700 12px/19px -apple-system,system-ui,sans-serif;text-align:center}
+.mark.ask{background:#e0a900;color:#241a00}
+.sum{flex:none;text-align:left;font-size:12px;line-height:1.2;padding-right:4px;min-height:54px;color:var(--mute)}
+.sum b{display:block;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}.sum small{font-size:12px}.sum em{display:block;font-style:normal;font-weight:600;color:var(--ink);background:#ffe28a;border-radius:6px;padding:0 5px;margin-top:2px}
+@media (prefers-color-scheme:dark){.sum em{color:#241a00}}
+.hit.maybe .thumb{opacity:.55}.hit.maybe{animation:none}
+.hit .meter{margin-top:5px}
+.hit .more{display:flex;align-items:center;gap:4px;font-weight:600}
+.picks small b{font-size:13px;color:var(--ink);display:block}
+.many .info{height:auto;min-height:62px}
+.many .add{height:48px}
+#tabs button{position:relative}
+#tabs .badge{position:absolute;left:calc(50% + 6px);top:3px;min-width:19px;height:19px;border-radius:10px;padding:0 5px;font:700 12px/19px -apple-system,system-ui,sans-serif;text-align:center}
+.todo{gap:12px;min-height:74px;padding:10px 16px;background:#ffe28a;color:#241a00}
+.todo .mid{flex:1;min-width:0}.todo b{display:block;font-size:16px}.todo span{color:inherit;font-weight:400}.todo small{font-size:13px;line-height:1.3;display:block}
+.todo strong{background:#241a00;color:#ffe28a;border-radius:10px;padding:9px 12px;font-size:15px;flex:none}
+.fan{display:flex;flex:none;padding-left:14px}.fan img{width:32px;height:45px;object-fit:cover;border-radius:4px;margin-left:-14px;box-shadow:0 0 0 1.5px #ffe28a;background:#e0c462}
+.hero{position:relative}
+.ver{position:absolute;right:8px;top:calc(6px + env(safe-area-inset-top));min-height:44px;padding:0 8px;display:flex;align-items:center;gap:5px;font-size:13px;color:#b4c0da}
+.ver .i{width:16px;height:16px}
+.spin .i{animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+.many[data-phase=search] .strip{display:none}

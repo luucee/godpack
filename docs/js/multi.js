@@ -4,6 +4,7 @@ import * as art from './art.js';
 import * as sound from './sound.js';
 import { session } from './recog.js';
 import { limit } from './trust.js';
+import { modes } from './scan.js';
 
 const box = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 const middle = (q) => ({ x: q.reduce((s, p) => s + p.x, 0) / 4, y: q.reduce((s, p) => s + p.y, 0) / 4 });
@@ -54,14 +55,15 @@ export async function scan(pic, cells, step, loose = false) {
     const mean = (g) => ok.reduce((s, f) => s + g(f), 0) / n, from = (f) => ({ x: cells[f.cell].x + c.w / 2, y: cells[f.cell].y + c.h / 2 });
     const ax = mean((f) => from(f).x), ay = mean((f) => from(f).y), bx = mean((f) => f.at.x), by = mean((f) => f.at.y);
     // Minimi quadrati, tirati verso la griglia finché le carte trovate sono poche o tutte in fila.
-    const pull = (c.w * c.w) / 4;
-    let xx = pull, yy = pull, xy = 0, ux = pull * k, uy = 0, vx = 0, vy = pull * k;
+    // La griglia vera è in proporzione alle carte: se sono più grandi del riquadro, anche le distanze lo sono.
+    const pull = (c.w * c.w) / 4, z = mean((f) => width(f.small)) / (c.w * k);
+    let xx = pull, yy = pull, xy = 0, ux = pull * k * z, uy = 0, vx = 0, vy = pull * k * z;
     for (const f of ok) {
       const g = from(f), px = g.x - ax, py = g.y - ay, qx = f.at.x - bx, qy = f.at.y - by;
       xx += px * px; yy += py * py; xy += px * py; ux += px * qx; uy += py * qx; vx += px * qy; vy += py * qy;
     }
     const det = xx * yy - xy * xy, dx = x - ax, dy = y - ay;
-    return { x: bx + ((ux * yy - uy * xy) * dx + (uy * xx - ux * xy) * dy) / det, y: by + ((vx * yy - vy * xy) * dx + (vy * xx - vx * xy) * dy) / det, z: mean((f) => width(f.small)) / (c.w * k), n };
+    return { x: bx + ((ux * yy - uy * xy) * dx + (uy * xx - ux * xy) * dy) / det, y: by + ((vx * yy - vy * xy) * dx + (vy * xx - vx * xy) * dy) / det, z, n };
   };
   const seek = async (i, last) => {
     const c = cells[i], at = place(i);
@@ -156,18 +158,17 @@ export function grid(key, W, H, top = 0, fill = 0.96) {
   return Array.from({ length: cols * rows }, (_, i) => ({ x: x0 + (i % cols) * w * (1 + gap), y: y0 + Math.floor(i / cols) * h * (1 + gap), w, h }));
 }
 
-// on: { one(), tray(), ready(), done(trovate, foto, posti), undo(), next() }
+// on: { one(), ready(), done(trovate, foto, posti), undo(), next() }
 export async function start(el, handlers, icons) {
   stop();
   host = el; on = handlers;
   host.innerHTML = `<div class="cam many" data-phase="search"><video playsinline muted autoplay></video><svg class="cells"></svg>
-    <div class="bar-top"><button class="ico one" aria-label="Torna a una carta alla volta">‹</button><p class="msg" role="status" aria-live="polite"></p>
-    <label class="ico" aria-label="Usa una foto">${icons.photo}<input type="file" accept="image/*" hidden></label></div>
-    <div class="panel"><div class="info"><p class="hint"><b>Più carte insieme</b><br>Allineale nei riquadri, anche in un raccoglitore. I posti vuoti vanno bene.</p>
+    <div class="bar-top"><span class="ico"></span>${modes(true)}
+    <label class="ico" aria-label="Usa una foto">${icons.photo}<input type="file" accept="image/*" hidden></label></div><p class="msg" role="status" aria-live="polite"></p>
+    <div class="panel"><div class="info"><p class="hint">Anche in un raccoglitore. I posti vuoti vanno bene.</p>
     <div class="vers">${Object.entries({ '3x3': '3 × 3', '2x2': '2 × 2', '1x3': '3 in fila' }).map(([k, t]) => `<button data-page="${k}" aria-pressed="${k === layoutKey}">${t}</button>`).join('')}</div></div>
-    <div class="ctl"><button class="tray" aria-label="Aggiunte in questa sessione"></button><button class="add shoot" disabled>Acquisisci tutte</button></div></div></div>`;
-  $('.one').onclick = () => on.one();
-  $('.tray').onclick = () => on.tray();
+    <div class="ctl"><button class="add shoot" disabled>Acquisisci tutte</button></div><div class="strip" aria-label="Appena scansionate"></div></div></div>`;
+  $('[data-mode=one]').onclick = () => on.one();
   $('input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && !busy) fromFile(f); };
   host.querySelectorAll('[data-page]').forEach((b) => { b.onclick = () => { layoutKey = b.dataset.page; localStorage.setItem('page', layoutKey); host.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', x === b)); layout(); }; });
   $('.shoot').onclick = capture;
@@ -184,11 +185,11 @@ export async function start(el, handlers, icons) {
     $('video').srcObject = st;
     await $('video').play();
     if (host !== mine) return;
-    say('Allinea le carte');
+    say('Allinea le carte nei riquadri');
     $('.shoot').disabled = false;
   } catch (e) { if (host === mine) say('Fotocamera non disponibile: usa una foto'); }
 }
-function area() { const top = 52; return { W: host.clientWidth, top, H: host.clientHeight - $('.panel').offsetHeight - top - 8 }; }
+function area() { const top = 84; return { W: host.clientWidth, top, H: host.clientHeight - $('.panel').offsetHeight - top - 8 }; }
 export function layout() {
   if (!host || busy || !$('.cells')) return;
   const { W, H, top } = area();

@@ -1,65 +1,69 @@
-// Scansione continua: riconosce la carta mentre la inquadri. Non salva nulla finché non tocchi «Aggiungi».
+// Scansione continua: quando è sicura la carta entra da sola in collezione, se resta un dubbio va fra quelle da riconoscere meglio.
 import * as V from './vision.js';
 import * as art from './art.js';
 import * as ocr from './ocr.js';
 import * as sound from './sound.js';
 import { session } from './recog.js';
 import { image } from './catalog.js';
+import { limit } from './trust.js';
 
-// fasi: search (cerco la carta), read (la riconosco), choose (serve il tuo aiuto), ok (riconosciuta), added (aggiunta)
+// fasi: search (cerco la carta), read (la riconosco), added (sicura: è già in collezione), again (è ancora quella appena aggiunta),
+//       choose (in dubbio: è già fra quelle da riconoscere meglio), ok (solo per rifare la foto di una carta che hai)
 let stream, host, on = {}, eye, timer, busy = false, paused = false;
-let phase = '', card = null, list = [], s = null, miss = 0, still = 0, other = 0, since = 0, told = '', textAt = 0;
-let guess = null, byHand = false; // guess: esito del riconoscimento; byHand: carta scelta da te
+let phase = '', card = null, list = [], s = null, miss = 0, still = 0, other = 0, since = 0, told = '', toldAt = 0, textAt = 0;
+let lastQuad = null, streak = 0, past = null; // past: l'ultima carta conclusa { card, look }, per non contarla due volte
+let guess = null; // esito del riconoscimento
 let like0 = 0, zoom = 0; // like0: somiglianza dell'ultimo fotogramma con la carta più vicina
+let lost = 0, tiny = false; // da quando non vede nulla di noto; carta piccola nell'inquadratura
+const width = (q) => Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);
 let best = null, sharpest = 0; // best: fotogramma intero più nitido della carta attuale, diventerà la tua foto
 const $ = (q) => host.querySelector(q);
 const TICK = 70;
 export const ICON = {
   photo: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.500 3.500 3 3-2.500 4.500 4"/></svg>',
   page: '<svg viewBox="0 0 24 24"><path d="M4 3.500h4v5H4zM10 3.500h4v5h-4zM16 3.500h4v5h-4zM4 9.800h4v5H4zM10 9.800h4v5h-4zM16 9.800h4v5h-4zM4 16h4v5H4zM10 16h4v5h-4zM16 16h4v5h-4z"/></svg>',
+  snap: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>',
   find: '<svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></svg>',
   loud: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>',
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></svg>',
 };
 
-export function say(t) {
+export function say(t, hint = false) { // i suggerimenti restano almeno un secondo, altrimenti sfarfallano
   const m = host && $('.msg');
-  if (!m || told === t) return;
-  told = t; m.textContent = t;
+  if (!m || told === t || (hint && performance.now() - toldAt < 1000)) return;
+  told = t; toldAt = performance.now(); m.textContent = t;
 }
+// Selettore in alto, uguale nelle due scansioni.
+export const modes = (many) => `<div class="modes" role="group" aria-label="Tipo di scansione"><button data-mode="one" aria-pressed="${!many}">Singola</button><button data-mode="many" aria-pressed="${many}">Multipla</button></div>`;
 
 export function stop() {
   clearTimeout(timer);
   if (stream) stream.getTracks().forEach((t) => t.stop());
   if (eye) eye.close();
-  if (best) best.c.width = 0;
-  stream = eye = best = s = null; host = null; busy = paused = false; told = phase = ''; card = null; list = [];
+  if (best && !best.taken) best.c.width = 0;
+  stream = eye = best = s = null; host = null; busy = paused = false; told = phase = ''; card = null; list = []; past = lastQuad = null; tiny = false; lost = 0; like0 = 0;
 }
 export function pause(p) { paused = p; if (host && !p) still = 0; }
 export const current = () => card;
 export const verdict = () => guess; // { p, clues, first } dell'ultima carta riconosciuta
 
-// on: { ready(), change(fase, carta, possibili), add(), manual(), tray(), many(), file(possibili, crea foto, esito) }
+// on: { ready(), change(fase, carta, possibili), add(carta, nuova copia), doubt(possibili, esito), manual(), many(), file(possibili, crea foto, esito) }
 export async function start(el, handlers) {
   stop();
   host = el; on = handlers;
   host.innerHTML = `<div class="cam"><video playsinline muted autoplay></video>
     <div class="frame"><i></i><i></i><i></i><i></i><b class="beam"></b></div>
-    <svg class="quad live"><polygon/></svg><div class="tick" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 17-18"/></svg></div>
-    <div class="bar-top"><button class="ico snd" aria-label="Suoni"></button><button class="ico page" aria-label="Più carte insieme">${ICON.page}</button><p class="msg" role="status" aria-live="polite"></p>
-    <label class="ico" aria-label="Usa una foto">${ICON.photo}<input type="file" accept="image/*" hidden></label></div>
-    <div class="panel"><div class="info"></div>
-    <div class="ctl"><button class="tray" aria-label="Aggiunte in questa sessione"></button><button class="add" disabled>Aggiungi</button>
-    <button class="ico find">${ICON.find}<span>Cerca</span></button></div></div></div>`;
+    <svg class="quad live"><polygon/></svg><div class="tick" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 17-18"/></svg></div><div class="flash"></div>
+    <div class="bar-top"><button class="ico snd" aria-label="Suoni"></button>${on.target ? '<span></span>' : modes(false)}
+    <label class="ico" aria-label="Usa una foto">${ICON.photo}<input type="file" accept="image/*" hidden></label></div><p class="msg" role="status" aria-live="polite"></p>
+    <div class="panel"><div class="aids"><button class="aid find">${ICON.find}Cerca</button>${on.target ? '' : `<button class="aid snap">${ICON.snap}Scatta</button>`}</div><div class="info"></div>${on.target ? '<div class="ctl"><button class="add" disabled>Salva la foto</button></div>' : '<div class="strip" aria-label="Appena scansionate"></div>'}</div></div>`;
   const snd = $('.snd'), paint = () => { snd.innerHTML = sound.enabled() ? ICON.loud : ICON.mute; snd.setAttribute('aria-pressed', sound.enabled()); };
   paint();
   snd.onclick = () => { sound.toggle(); paint(); };
   $('input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) fromFile(f); };
   $('.find').onclick = () => on.manual();
-  $('.page').onclick = () => on.many();
-  $('.page').hidden = !!on.target;
-  $('.tray').onclick = () => on.tray();
-  $('.add').onclick = () => on.add();
+  if (on.target) $('.add').onclick = () => on.add(card);
+  else { $('[data-mode=many]').onclick = () => on.many(); $('.snap').onclick = snap; }
   layout();
   if (on.ready) on.ready();
   go('search');
@@ -96,7 +100,7 @@ function offline(title, text) {
 
 export function layout() {
   if (!host || !$('.frame')) return;
-  const W = host.clientWidth, H = host.clientHeight, top = 52, room = H - $('.panel').offsetHeight - top - 14;
+  const W = host.clientWidth, H = host.clientHeight, top = 70, room = H - $('.panel').offsetHeight - top - 14;
   const w = Math.min(W * 0.86, (room * 63) / 88), h = (w * 88) / 63;
   Object.assign($('.frame').style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${top + (room - h) / 2}px` });
 }
@@ -119,28 +123,43 @@ function outline(quad) {
   t.left = `${(q[0][0] + q[2][0]) / 2}px`; t.top = `${(q[0][1] + q[2][1]) / 2}px`;
 }
 
-const TELL = { search: 'Inquadra una carta', read: 'La riconosco…', choose: 'Quale di queste?', ok: 'Riconosciuta', added: 'Aggiunta! Passa alla prossima' };
+const TELL = { search: 'Inquadra una carta', read: 'La riconosco…', choose: 'In dubbio: l’ho messa da parte', ok: 'È lei: salva la foto', added: 'Aggiunta! Passa alla prossima', again: 'Già aggiunta. Passa alla prossima' };
+const DONE = ['ok', 'added', 'again', 'choose'];
 function go(next, c = null, l = []) {
   const same = next === phase && c === card && l.length === list.length && l.every((x, i) => x === list[i]);
   if (same) return;
   const from = phase;
   phase = next; card = c; list = l;
-  if (s && s.frames && !s.locked && (next === 'ok' || next === 'choose')) s.lock();
+  if (s && s.frames && !s.locked && DONE.includes(next)) s.lock();
+  if (s && s.frames && DONE.includes(next)) past = { card: c, look: s.aspect() };
   $('.cam').dataset.phase = phase;
-  $('.add').disabled = !(phase === 'ok' || phase === 'added');
+  if (on.target) $('.add').disabled = phase !== 'ok';
   say(TELL[phase]);
   if (phase === 'read' && from === 'search') sound.play('see');
   if (phase === 'ok') sound.play('ok');
-  if (phase === 'choose' && from !== 'choose') sound.play('doubt');
+  if (phase === 'choose') sound.play('doubt');
   if (phase === 'added') sound.play('add');
   on.change(phase, card, list);
 }
-function reset() { s = null; guess = null; byHand = false; like0 = 0; other = 0; since = 0; textAt = 0; sharpest = 0; go('search'); }
+function reset() { s = null; guess = null; like0 = 0; other = 0; since = 0; textAt = 0; sharpest = 0; streak = 0; go('search'); }
 
-// Scelta a mano fra le possibili o dalla ricerca.
-export function choose(c) { if (host) { still = 0; other = 0; byHand = true; if (phase === 'search' || phase === 'read') guess = null; go('ok', c); } }
-export function added() { byHand = false; go('added', card); }
-export function removed() { if (phase === 'added') { go('ok', card); } }
+// Sicura: entra in collezione, a meno che sia ancora quella di prima.
+function finish1(c) {
+  if (on.target) return go('ok', c);
+  if (past && past.card === c) return go('again', c);
+  go('added', c);
+  on.add(c, false);
+}
+// In dubbio: non si perde nulla, foto e possibili carte vanno nella lista da riconoscere meglio.
+function doubt(l) {
+  if (past && !past.card && s.frames && s.alike(past.look) > 0.62) return go('choose', null, past.list || []);
+  go('choose', null, l);
+  past.list = l;
+  on.doubt(l, guess);
+}
+// Carta scelta da te, dalla ricerca o fra le possibili.
+export function choose(c) { if (host) { still = 0; other = 0; go('added', c); } }
+export function removed() { past = null; if (phase === 'added') reset(); }
 
 function tick() {
   clearTimeout(timer);
@@ -148,7 +167,7 @@ function tick() {
   const t0 = performance.now();
   if (!paused && !busy) look();
   // Da riconosciuta basta controllare ogni tanto che la carta sia ancora quella: scalda meno il telefono.
-  timer = setTimeout(tick, Math.max(18, (phase === 'ok' || phase === 'added' ? 100 : TICK) - (performance.now() - t0)));
+  timer = setTimeout(tick, Math.max(18, (DONE.includes(phase) ? 100 : TICK) - (performance.now() - t0)));
 }
 
 function look() {
@@ -156,60 +175,119 @@ function look() {
   if (!v || v.readyState < 2 || !v.videoWidth) return;
   const now = performance.now(), rect = frameInVideo(v);
   // Finché non è sicura di guardare una carta nota, sceglie il contorno anche in base al disegno.
-  const judge = like0 < 0.6 && phase !== 'ok' && phase !== 'added' ? (im, q) => art.nearest(art.see(im, q), 1)[0].s : null;
-  let quad = eye.find(v, v.videoWidth, v.videoHeight, rect, judge);
-  const calm = eye.motion(), { im, k } = eye.frame, small = (q) => q.map((p) => ({ x: p.x * k, y: p.y * k }));
+  const judge = like0 < 0.6 && !DONE.includes(phase) ? (im, q) => art.nearest(art.see(im, q), 1)[0].s : null;
+  // Se nella cornice non trova nulla di noto, cerca anche una carta più lontana; poi continua a seguirla.
+  lost = like0 > 0.6 ? 0 : lost || now;
+  const far = tiny || (!!lost && now - lost > 600);
+  let quad = eye.find(v, v.videoWidth, v.videoHeight, rect, judge, far);
+  const calm = eye.motion(), { im, k } = eye.frame, shrink = (q) => q.map((p) => ({ x: p.x * k, y: p.y * k }));
   still = calm < 5 ? still + 1 : 0;
 
   if (!quad) {
     // Bordi invisibili (fondo dello stesso colore, raccoglitore): prova se nella cornice c'è comunque una carta nota.
-    const z = [1, 1.14, 0.88][zoom++ % 3], w = rect.w * z, h = rect.h * z, x = rect.x + (rect.w - w) / 2, y = rect.y + (rect.h - h) / 2;
+    const z = [1, 0.88, 1.14, 0.76, 0.66][zoom++ % 5], w = rect.w * z, h = rect.h * z, x = rect.x + (rect.w - w) / 2, y = rect.y + (rect.h - h) / 2;
     const r = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
-    if (still && art.nearest(art.see(im, small(r)), 1)[0].s > 0.6) quad = r;
+    if (still && art.nearest(art.see(im, shrink(r)), 1)[0].s > 0.6) quad = r;
   }
   if (!quad) {
     outline(null);
     miss = miss || now;
     // Dopo «Aggiunta» passa subito alla prossima; se invece devi ancora decidere, sopporta un tremolio.
-    if (phase !== 'search' && !byHand && now - miss > ({ added: 500, read: 450 }[phase] || 1100)) reset();
-    if (phase === 'search' && now - miss > 7000) say('Non la vedo? Cambia sfondo o avvicinala');
+    if (phase !== 'search' && now - miss > ({ added: 700, again: 700, read: 1000 }[phase] || 1300)) {
+      const fast = phase === 'read' && s.frames >= 4 && like0 > 0.5;
+      reset();
+      if (fast) say('Troppo veloce: rimettila un attimo');
+    }
+    if (phase === 'search' && now - miss > 6000) say('Non la vedo? Cambia sfondo o premi Scatta', true);
     return;
   }
   miss = 0;
+  tiny = width(quad) < rect.w * 0.62;
+  lastQuad = quad;
   outline(quad);
 
-  if (phase === 'ok' || phase === 'added' || phase === 'choose') {
+  if (DONE.includes(phase)) {
     // Confronta con l'aspetto che aveva quando l'ha riconosciuta: vale anche se l'hai scelta tu a mano.
-    const like = s && s.locked ? s.same(im, small(quad)) : null;
-    if (like !== null && like < 0.4 && calm < 12) { if (++other >= (phase === 'added' ? 2 : 4)) { reset(); return; } } else other = 0;
+    const like = s && s.locked ? s.same(im, shrink(quad)) : null;
+    if (like !== null && like < 0.4 && calm < 12) { if (++other >= (phase === 'added' || phase === 'again' ? 2 : 4)) { reset(); return; } } else other = 0;
     if (!other) keep(v, quad);
-    if (phase !== 'choose') return;
+    return;
   }
-  if (phase === 'search') { s = session(); since = now; best && (best.c.width = 0); best = null; sharpest = 0; textAt = 0; go('read'); }
-  like0 = s.look(im, small(quad));
+  if (phase === 'search') { s = session(); since = now; best && !best.taken && (best.c.width = 0); best = null; sharpest = 0; textAt = 0; streak = 0; go('read'); }
+  like0 = s.look(im, shrink(quad));
   keep(v, quad);
   if (on.target) { // foto nuova di una carta che hai già: basta che sia lei, o che tu insista
-    const like = s.is(im, small(quad), on.target);
+    const like = s.is(im, shrink(quad), on.target);
     if ((still >= 2 && s.frames >= 3 && (like === null || like > 0.35)) || now - since > 3500) go('ok', on.target);
     return;
   }
   const r = s.verdict();
   guess = r.clues && { p: r.p, clues: r.clues, first: r.list[0], list: r.list };
-  if (r.sure && s.frames >= 3) { go('ok', r.sure); return; }
-  if (phase === 'read') say(still ? (s.reading ? 'Leggo il numero…' : 'La riconosco…') : 'Tieni ferma la carta');
+  streak = r.sure && r.sure === r.list[0] ? streak + 1 : 0;
+  if (r.sure && s.frames >= 3 && (r.p >= limit() || streak >= STEADY)) { finish1(r.sure); return; }
+  if (phase === 'read') { on.guess && on.guess(r.list[0] || null, r.p); say(advice(im, shrink(quad), rect, quad, calm, now) || (s.reading ? 'Leggo nome e numero…' : 'La riconosco…'), true); }
   // Il disegno non basta: legge nome e numero in sottofondo, da un fotogramma nitido.
   if (s.frames >= 4 && still >= 2 && !s.reading && s.reads < 4 && now > textAt) {
     textAt = now + 500;
     const mine = s;
     mine.read(cut(v, quad)).catch(() => { textAt = performance.now() + 4000; });
   }
-  if (r.list.length && ((s.reads >= 2 && !s.reading) || now - since > 7000)) go('choose', null, r.list);
-  else if (s.reads >= 3 && !r.list.length) say('Non la trovo: prova con «Cerca»');
+  if ((s.reads >= 2 && !s.reading) || now - since > 7000) {
+    // Qualcosa di rettangolare che non somiglia a nessuna carta non si salva da solo: decide chi scansiona.
+    if (r.list.length && (s.best > 0.42 || (r.clues && (r.clues.num > 0.6 || r.clues.name)))) doubt(r.list);
+    else if (s.reads >= 3) say('Non la trovo: premi Scatta per tenerla da parte', true);
+  }
+}
+const STEADY = 6; // fotogrammi di fila sulla stessa carta che valgono quanto un'affidabilità sopra soglia
+
+// Che cosa correggere nell'inquadratura; solo se il riconoscimento tarda.
+function advice(im, q, rect, quad, calm, now) {
+  if (now - since < 700) return '';
+  if (calm > 14) return 'Tieni ferma la carta';
+  const w = width(quad);
+  if (w > rect.w * 1.45) return 'Allontanati un po’';
+  const S = art.sample(im, q, 18, 25);
+  let sum = 0, white = 0;
+  for (let i = 0; i < S.length; i += 3) { const l = 0.3 * S[i] + 0.59 * S[i + 1] + 0.11 * S[i + 2]; sum += l; if (l > 246) white++; }
+  if (sum / 450 < 48) return 'Poca luce: avvicinati a una lampada';
+  if (white / 450 > 0.12) return 'C’è un riflesso: inclina un po’ la carta';
+  if (w < rect.w * 0.6) return 'Avvicinati un po’';
+  return '';
+}
+
+// «Scatta»: usa quello che si vede adesso, legge con calma e dà sempre un esito.
+async function snap() {
+  const v = $('video'), mine = host;
+  if (busy || paused || !v || !v.videoWidth || DONE.includes(phase)) return;
+  busy = true;
+  sound.play('see');
+  $('.flash').animate([{ opacity: 0.8 }, { opacity: 0 }], 350);
+  try {
+    const rect = frameInVideo(v), pic = V.makeCanvas(v.videoWidth, v.videoHeight);
+    pic.getContext('2d').drawImage(v, 0, 0);
+    v.pause();
+    const quad = phase === 'read' && lastQuad ? V.findFrom(pic, pic.width, pic.height, lastQuad) : V.findNear(pic, pic.width, pic.height, rect);
+    if (best && !best.taken) best.c.width = 0;
+    best = { c: pic, quad }; sharpest = Infinity;
+    outline(quad);
+    if (phase === 'search') { s = session(); go('read'); }
+    say('Leggo nome e numero…');
+    const im = V.small(pic, pic.width, pic.height, 400), one = s;
+    one.look(im, quad.map((p) => ({ x: p.x * im.k, y: p.y * im.k })));
+    let r = one.verdict();
+    for (let n = 0; n < 2 && !(r.sure && r.p >= limit()); n++) { await one.read(V.warp(pic, pic.width, pic.height, quad)).catch(() => {}); r = one.verdict(); }
+    if (host !== mine) return;
+    guess = r.clues && { p: r.p, clues: r.clues, first: r.list[0], list: r.list };
+    if (r.sure) finish1(r.sure); else doubt(r.list);
+  } finally {
+    busy = false;
+    if (host === mine) { sharpest = 0; miss = 0; v.play().catch(() => {}); }
+  }
 }
 
 // Tiene il fotogramma più nitido della carta che stai inquadrando.
 function keep(v, quad) {
-  if (!still) return;
+  if (!still || (best && best.taken === 2)) return;
   const sharp = eye.focus(v, quad);
   if (sharp <= sharpest * 1.04) return;
   sharpest = sharp;
@@ -217,6 +295,7 @@ function keep(v, quad) {
   best.c.getContext('2d').drawImage(v, 0, 0);
   best.quad = quad;
 }
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 function cut(v, quad) {
   const c = V.makeCanvas(v.videoWidth, v.videoHeight);
   c.getContext('2d').drawImage(v, 0, 0);
@@ -226,16 +305,25 @@ function cut(v, quad) {
 }
 
 // La tua foto: ritagliata sull'immagine del catalogo, con luce uniforme e un filo di nitidezza.
-export async function photo(c) {
+export async function photo(c, now = false) {
   const v = host && $('video');
-  if (!best && v && v.videoWidth) { best = { c: V.makeCanvas(v.videoWidth, v.videoHeight) }; best.c.getContext('2d').drawImage(v, 0, 0); const r = frameInVideo(v); best.quad = [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }]; }
+  if (!best && v && v.videoWidth) {
+    const r = frameInVideo(v);
+    best = { c: V.makeCanvas(v.videoWidth, v.videoHeight), quad: lastQuad || [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }] };
+    best.c.getContext('2d').drawImage(v, 0, 0);
+  }
   if (!best) return null;
-  const { c: pic, quad } = best;
-  best = null; sharpest = 0;
+  // La carta è appena stata riconosciuta: finché resta lì, aspetta un fotogramma più nitido.
+  const b = best, was = phase;
+  b.taken = 1;
+  for (let n = 0; n < 9 && !now && best === b && phase === was; n++) await wait(100);
+  b.taken = 2;
+  const { c: pic, quad } = b;
+  if (best === b) { best = null; sharpest = Infinity; }
   return finish(pic, V.findFrom(pic, pic.width, pic.height, quad), c);
 }
 export async function finish(pic, quad, c) {
-  const ref = await reference(c);
+  const ref = c && await reference(c);
   if (ref) {
     const im = V.small(pic, pic.width, pic.height, 640), a = art.align(im, quad.map((p) => ({ x: p.x * im.k, y: p.y * im.k })), ref);
     if (a.score > 0.45 && a.score >= a.first) quad = a.quad.map((p) => ({ x: p.x / im.k, y: p.y / im.k }));

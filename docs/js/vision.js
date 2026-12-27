@@ -224,6 +224,7 @@ export function seek(im, start, range, base, judge) {
 }
 
 const STARTS = [[1.2, 0], [0.82, 0], [1.12, 0.1], [1.35, 0], [1, 0.14], [1, -0.12], [0.8, 0.12]];
+const SMALL = [[0.64, 0], [0.72, 0.08], [0.55, 0], [0.72, -0.1], [0.62, 0.14], [0.6, -0.14]]; // carta lontana
 export function liveEye() {
   const view = makeCanvas(1, 1), g = view.getContext('2d', { willReadFrequently: true });
   const lens = makeCanvas(320, 150), f = lens.getContext('2d', { willReadFrequently: true });
@@ -231,7 +232,7 @@ export function liveEye() {
   let last = null, ratio = 1, past = null, seen = null, turn = 0;
   return {
     // Restituisce i quattro angoli in pixel del video, oppure null.
-    find(v, w, h, rect, judge) {
+    find(v, w, h, rect, judge, far = false) {
       const k = ratio = 400 / Math.max(w, h);
       const W = Math.round(w * k), H = Math.round(h * k);
       if (view.width !== W || view.height !== H) { view.width = W; view.height = H; last = null; }
@@ -240,12 +241,13 @@ export function liveEye() {
       seen = im;
       const at = (f, dy = 0) => rectQuad(rect.x * k + (rw * (1 - f)) / 2, rect.y * k + (rect.h * k * (1 - f)) / 2 + dy * rect.h * k, rw * f, rect.h * k * f);
       // Oltre a seguire il contorno di prima riparte dalla cornice e, a turno, da una carta più vicina, lontana o fuori centro.
-      const [f, dy] = STARTS[turn++ % STARTS.length], starts = [[last, rw * 0.05], [at(1), rw * 0.12]];
+      const list = far && turn % 2 ? SMALL : STARTS, [f, dy] = list[(far ? turn >> 1 : turn) % list.length], starts = [[last, rw * 0.05], [at(1), rw * 0.12]];
+      turn++;
       if (judge || !last) starts.push([at(f, dy), rw * 0.12]);
       let best = null;
       for (const [q, range] of starts) {
         const r = q && fit(im, q, range, rw);
-        if (!r || !isCard(im, r, rw * 0.6)) continue;
+        if (!r || !isCard(im, r, rw * (far ? 0.45 : 0.6))) continue;
         // judge: quanto il disegno dentro il contorno somiglia a una carta nota. Conta più della nitidezza dei bordi.
         if (judge) r.score = r.score * 0.1 + judge(im, r) * 10;
         if (!best || r.score > best.score + (judge ? 0.2 : 0.3)) best = r;

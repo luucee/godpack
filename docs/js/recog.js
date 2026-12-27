@@ -42,6 +42,9 @@ export function session() {
     lock() { held = mean && unit(mean); },
     get locked() { return !!held; },
     same(im, quad) { return dot(held, art.see(im, quad)); },
+    aspect: () => mean && unit(mean),
+    alike: (look) => (mean && look ? dot(unit(mean), look) : 0),
+    get best() { return strong; }, // somiglianza più alta vista finora
     async read(card) { // card: ritaglio grande e nitido
       reading = true;
       try {
