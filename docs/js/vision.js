@@ -8,7 +8,7 @@ export function makeCanvas(w, h) {
   return c;
 }
 
-function small(src, w, h, max) {
+export function small(src, w, h, max) {
   const k = Math.min(1, max / Math.max(w, h));
   const c = makeCanvas(Math.round(w * k), Math.round(h * k));
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -215,26 +215,40 @@ function isCard(im, [a, b, c, d], minWidth) {
   return least >= 0.55 && sum >= 3 && quiet >= 2.5; // intorno a una carta c'è calma, dentro una pagina scritta no
 }
 
+// Cerca una carta attorno a `start`; judge dice quanto il disegno dentro il contorno somiglia a una carta nota.
+export function seek(im, start, range, base, judge) {
+  const q = fit(im, start, range, base);
+  if (!q || !isCard(im, q, base * 0.6)) return null;
+  q.like = judge(im, q);
+  return q;
+}
+
+const STARTS = [[1.2, 0], [0.82, 0], [1.12, 0.1], [1.35, 0], [1, 0.14], [1, -0.12], [0.8, 0.12]];
 export function liveEye() {
   const view = makeCanvas(1, 1), g = view.getContext('2d', { willReadFrequently: true });
   const lens = makeCanvas(320, 150), f = lens.getContext('2d', { willReadFrequently: true });
   const mini = makeCanvas(27, 48), h = mini.getContext('2d', { willReadFrequently: true });
-  let last = null, ratio = 1, past = null;
+  let last = null, ratio = 1, past = null, seen = null, turn = 0;
   return {
     // Restituisce i quattro angoli in pixel del video, oppure null.
-    find(v, w, h, rect) {
+    find(v, w, h, rect, judge) {
       const k = ratio = 400 / Math.max(w, h);
       const W = Math.round(w * k), H = Math.round(h * k);
       if (view.width !== W || view.height !== H) { view.width = W; view.height = H; last = null; }
       g.drawImage(v, 0, 0, W, H);
       const im = { w: W, h: H, d: g.getImageData(0, 0, W, H).data }, rw = rect.w * k;
-      const at = (f) => rectQuad(rect.x * k + (rw * (1 - f)) / 2, rect.y * k + (rect.h * k * (1 - f)) / 2, rw * f, rect.h * k * f);
-      // Oltre a seguire il contorno di prima riparte sempre anche dalla cornice: non resta agganciato a un riquadro interno.
+      seen = im;
+      const at = (f, dy = 0) => rectQuad(rect.x * k + (rw * (1 - f)) / 2, rect.y * k + (rect.h * k * (1 - f)) / 2 + dy * rect.h * k, rw * f, rect.h * k * f);
+      // Oltre a seguire il contorno di prima riparte dalla cornice e, a turno, da una carta più vicina, lontana o fuori centro.
+      const [f, dy] = STARTS[turn++ % STARTS.length], starts = [[last, rw * 0.05], [at(1), rw * 0.12]];
+      if (judge || !last) starts.push([at(f, dy), rw * 0.12]);
       let best = null;
-      for (const [z, [q, range]] of [[last, rw * 0.05], [at(1), rw * 0.12], [at(0.82), rw * 0.12]].entries()) {
-        if (!q || (best && z === 2)) continue; // la terza prova serve solo se le altre non trovano nulla
-        const r = fit(im, q, range, rw);
-        if (r && isCard(im, r, rw * 0.6) && (!best || r.score > best.score + 0.3)) best = r;
+      for (const [q, range] of starts) {
+        const r = q && fit(im, q, range, rw);
+        if (!r || !isCard(im, r, rw * 0.6)) continue;
+        // judge: quanto il disegno dentro il contorno somiglia a una carta nota. Conta più della nitidezza dei bordi.
+        if (judge) r.score = r.score * 0.1 + judge(im, r) * 10;
+        if (!best || r.score > best.score + (judge ? 0.2 : 0.3)) best = r;
       }
       last = best;
       return last && scale(last, 1 / k);
@@ -271,10 +285,7 @@ export function liveEye() {
       }
       return total;
     },
-    print(q) { // impronta della carta inquadrata, per capire quando è stata cambiata
-      const xs = q.map((p) => p.x * ratio), ys = q.map((p) => p.y * ratio), x = Math.min(...xs), y = Math.min(...ys);
-      return signature(view, [x, y, Math.max(...xs) - x, Math.max(...ys) - y]);
-    },
+    get frame() { return { im: seen, k: ratio }; }, // pixel dell'ultimo fotogramma ridotto
     close() { view.width = lens.width = mini.width = 0; },
   };
 }
@@ -375,28 +386,33 @@ export function textCrop(card, [fx, fy, fw, fh], zoom, invert = false) {
   return c;
 }
 
-// Impronta visiva: colori medi su griglia 12x16, normalizzati.
-export function signature(src, r) {
-  const c = makeCanvas(12, 16);
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  const mid = makeCanvas(96, 128);
-  if (r) mid.getContext('2d').drawImage(src, ...r, 0, 0, 96, 128);
-  else mid.getContext('2d').drawImage(src, 0, 0, 96, 128);
-  g.drawImage(mid, 0, 0, 12, 16);
-  const d = g.getImageData(0, 0, 12, 16).data;
-  c.width = mid.width = 0;
-  const v = [];
-  for (let ch = 0; ch < 3; ch++) {
-    let m = 0;
-    for (let i = 0; i < 192; i++) m += d[i * 4 + ch];
-    m /= 192;
-    for (let i = 0; i < 192; i++) v.push(d[i * 4 + ch] - m);
+// Toglie ombre e dominanti: porta la luce, zona per zona e con prudenza, verso quella dell'immagine del catalogo.
+export function relight(card, ref) {
+  const NX = 5, NY = 7, g = card.getContext('2d', { willReadFrequently: true });
+  const im = g.getImageData(0, 0, CARD_W, CARD_H), D = im.data;
+  const cells = (d, w, h) => {
+    const sum = new Float64Array(NX * NY * 4), st = Math.max(1, Math.round(w / 150));
+    for (let y = 0; y < h; y += st) for (let x = 0; x < w; x += st) {
+      const c = (Math.min(NY - 1, ((y / h) * NY) | 0) * NX + Math.min(NX - 1, ((x / w) * NX) | 0)) * 4, p = (y * w + x) * 4;
+      sum[c] += d[p]; sum[c + 1] += d[p + 1]; sum[c + 2] += d[p + 2]; sum[c + 3]++;
+    }
+    return sum;
+  };
+  const A = cells(D, CARD_W, CARD_H), B = cells(ref.d, ref.w, ref.h), G = new Float32Array(NX * NY * 3);
+  for (let c = 0; c < NX * NY; c++) for (let k = 0; k < 3; k++) {
+    const r = (B[c * 4 + k] / B[c * 4 + 3] + 12) / (A[c * 4 + k] / A[c * 4 + 3] + 12);
+    G[c * 3 + k] = Math.min(1.6, Math.max(0.75, r)) ** 0.75;
   }
-  const n = Math.hypot(...v) || 1;
-  return v.map((x) => x / n);
+  for (let y = 0, p = 0; y < CARD_H; y++) {
+    const v = Math.min(NY - 1.001, Math.max(0, (y / CARD_H) * NY - 0.5)), y0 = v | 0, fy = v - y0;
+    for (let x = 0; x < CARD_W; x++, p += 4) {
+      const u = Math.min(NX - 1.001, Math.max(0, (x / CARD_W) * NX - 0.5)), x0 = u | 0, fx = u - x0, c = (y0 * NX + x0) * 3, e = c + NX * 3;
+      for (let k = 0; k < 3; k++) D[p + k] *= (G[c + k] * (1 - fx) + G[c + 3 + k] * fx) * (1 - fy) + (G[e + k] * (1 - fx) + G[e + 3 + k] * fx) * fy;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return card;
 }
-export const similarity = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
 
 // Foto da tenere: livelli prudenti (niente colori inventati) e un filo di nitidezza.
 export function enhance(card) {

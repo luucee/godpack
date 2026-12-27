@@ -63,6 +63,22 @@ export function fuzzyIn(needle, hay) {
  * @param cards [{key, name, hp, set:{total, code, it}}]
  * @param read {name, bottom} testo grezzo delle due zone
  */
+// Quanto il numero letto sostiene questa carta (0..1). Serve a scegliere fra ristampe con lo stesso disegno.
+export function numberFit(c, text) {
+  const total = String(c.set.total || ''), bottom = text.toUpperCase();
+  let fit = 0;
+  for (const f of parseNumbers(text)) {
+    const k = f.key === c.key, t = f.total ? f.total === c.set.total : k;
+    fit = Math.max(fit, k && t ? 1 : k ? 0.4 : t ? 0.2 : 0);
+  }
+  if (fit < 1 && c.key && total) {
+    const raw = bottom.replace(/[OQ]/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z/]/g, '');
+    for (const p of [`${c.key}/${total}`, `${c.key.padStart(3, '0')}/${total.padStart(3, '0')}`]) { const s = fuzzyIn(p, raw); if (s >= 0.7) fit = Math.max(fit, s * 0.9); }
+  }
+  const code = c.set.code.split(':')[0];
+  return fit + (code.length >= 3 && new Set(bottom.split(/[^A-Z0-9]+/)).has(code) ? 0.3 : 0);
+}
+
 export function rank(cards, read, limit = 8, min = 0.75) {
   // «Si evolve da Munna» non deve far vincere la pre-evoluzione.
   const hay = norm(read.name.replace(/(?:s[i1l]\s?evolve\s+da|evolves\s+from)\s+\S+/gi, ' '));

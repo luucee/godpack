@@ -46,9 +46,9 @@ export async function readNameAgain(card) {
   ].join('\n');
 }
 
-export async function read(card) {
+export async function read(card, withName = true) {
   const w = await init();
-  const name = await text(w, textCrop(card, NAME, 1), 11);
+  const name = withName ? await text(w, textCrop(card, NAME, 1), 11) : '';
   let bottom = await text(w, textCrop(card, LEFT, 2), 11);
   if (!hasNumber(bottom)) bottom += '\n' + await text(w, textCrop(card, RIGHT, 2), 11);
   if (!hasNumber(bottom)) bottom += '\n' + await text(w, textCrop(card, RIGHT_HIGH, 2), 11);

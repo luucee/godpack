@@ -52,8 +52,10 @@ export async function load() {
   }
 }
 
+// Gallerie e Tesori Lucenti stanno nella cartella dell'espansione principale (swsh12.5gg -> swsh12.5).
+const folder = (id) => id.replace(/^(swsh[\d.]+)(gg|tg|sv)$/, '$1');
 export const image = (card, q = 'low', lang = card.it ? 'it' : 'en') =>
-  `https://assets.tcgdex.net/${lang}/${card.set.serie}/${card.set.id}/${card.num}/${q}.webp`;
+  `https://assets.tcgdex.net/${lang}/${card.set.serie}/${folder(card.set.id)}/${card.num}/${q}.webp`;
 export const printed = (card) => (card.reprint ? 'ristampa' : card.set.total && /^\d/.test(card.num) ? `${card.num}/${card.set.total}` : card.num);
 export const variantOf = (card, key) => card.variants.find((v) => v.key === key) || card.variants[0];
 // lingua 5 = italiano nei filtri di Cardmarket

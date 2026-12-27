@@ -1,6 +1,6 @@
-const V = 'godpack-v2', IMG = 'godpack-img';
-const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'icons/icon-180.png',
-  ...['app', 'catalog', 'chart', 'inbox', 'match', 'ocr', 'photos', 'prices', 'scan', 'store', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
+const V = 'godpack-1.3.0', IMG = 'godpack-img';
+const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'data/art.bin', 'icons/icon-180.png',
+  ...['app', 'art', 'catalog', 'chart', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'prices', 'recog', 'scan', 'sound', 'store', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V)
   .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
