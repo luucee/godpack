@@ -57,3 +57,12 @@ export async function read(card) {
   if (!hasNumber(bottom)) bottom += '\n' + await text(w, textCrop(card, LEFT, 2, true), 11);
   return { name, bottom };
 }
+
+// Ultimo tentativo sul numero: tutte le zone, più ingrandite e anche in negativo.
+export async function readNumberAgain(card) {
+  const w = await init(), out = [];
+  for (const [zone, zoom, invert, psm] of [[LEFT, 3, false, 6], [RIGHT, 3, false, 6], [LEFT, 2.5, true, 11], [RIGHT, 2.5, true, 11], [RIGHT_HIGH, 3, false, 11]]) {
+    out.push(await text(w, textCrop(card, zone, zoom, invert), psm));
+  }
+  return out.join('\n');
+}

@@ -1,41 +1,56 @@
-// Fotocamera, cornice e riconoscimento.
+// Fotocamera: segue la carta dal vivo e scatta da sola appena è ferma e a fuoco. L'analisi avviene altrove.
 import * as V from './vision.js';
-import * as ocr from './ocr.js';
-import { rank, isSure } from './match.js';
-import { cards, image } from './catalog.js';
 
-let stream, host, onResult, busy = false;
+let stream, host, on = {}, eye, timer, full, busy = false, paused = false;
+let blank = true, armed, last, still, miss, since, prev, focusLog, reference = 0, changed;
 const $ = (s) => host.querySelector(s);
-const say = (t) => { const m = host && $('.msg'); if (m) m.textContent = t; };
-const HINT = 'Allinea la carta alla cornice, senza riflessi';
-
-export function stop() {
-  if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null; host = null; busy = false;
+const TICK = 60;
+let said = '';
+function say(t, tone = '') {
+  const m = host && $('.msg');
+  if (!m || said === t + tone) return;
+  said = t + tone; m.textContent = t; m.dataset.tone = tone;
 }
 
-export async function start(el, cb) {
-  host = el; onResult = cb;
+export function stop() {
+  clearTimeout(timer);
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (eye) eye.close();
+  if (full) full.width = 0;
+  stream = eye = full = null; host = null; busy = false; paused = false; said = '';
+}
+export function pause(p) { paused = p; if (host && p) outline(null); if (!p) { still = 0; since = 0; prev = null; } }
+
+// on: { shot(canvas), better(canvas), manual(), tray() }
+export async function start(el, handlers) {
+  stop();
+  host = el; on = handlers;
+  armed = blank = true; last = null; still = miss = since = changed = 0; prev = null; focusLog = [];
   host.innerHTML = `<div class="cam"><video playsinline muted autoplay></video>
-    <div class="frame"><i class="zone n"></i><i class="zone b"></i></div><p class="msg"></p>
-    <div class="ctl"><label>Da foto<input type="file" accept="image/*" hidden></label>
-    <button class="shot" aria-label="Riconosci la carta" disabled></button><button class="manual">Cerca</button></div></div>`;
-  $('input').onchange = (e) => e.target.files[0] && fromFile(e.target.files[0]);
-  $('.manual').onclick = () => onResult({ manual: true });
-  $('.shot').onclick = shoot;
+    <svg class="quad live"><polygon/></svg><div class="frame"></div><div class="flash"></div>
+    <p class="msg" role="status"></p><div class="note"></div>
+    <div class="ctl"><button class="tray" aria-label="Carte scansionate"></button>
+    <button class="shot" aria-label="Scatta adesso" disabled></button>
+    <span class="side"><label>Da foto<input type="file" accept="image/*" hidden></label><button class="manual">Cerca</button></span></div></div>`;
+  $('input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) fromFile(f); };
+  $('.manual').onclick = () => on.manual();
+  $('.tray').onclick = () => on.tray();
+  $('.shot').onclick = () => capture(true);
   layout();
+  if (on.ready) on.ready();
   say('Avvio la fotocamera…');
-  ocr.init().catch(() => {});
   const mine = host;
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    if (host !== mine) { s.getTracks().forEach((t) => t.stop()); return; } // scheda cambiata nel frattempo
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+    if (host !== mine || stream) { s.getTracks().forEach((t) => t.stop()); return; } // scheda cambiata nel frattempo
     stream = s;
     $('video').srcObject = s;
     await $('video').play();
     if (host !== mine) return;
+    eye = V.liveEye();
+    full = V.makeCanvas(1, 1);
     $('.shot').disabled = false;
-    say(HINT);
+    tick();
   } catch (e) {
     if (host !== mine) return;
     const denied = e && e.name === 'NotAllowedError';
@@ -52,87 +67,118 @@ export async function start(el, cb) {
 export function layout() {
   if (!host || !$('.frame')) return;
   const W = host.clientWidth, H = host.clientHeight;
-  const w = Math.min(W * 0.84, ((H - 140) * 63) / 88), h = (w * 88) / 63;
-  Object.assign($('.frame').style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${Math.max(40, (H - 92 - h) / 2 + 16)}px` });
+  const w = Math.min(W * 0.84, ((H - 150) * 63) / 88), h = (w * 88) / 63;
+  Object.assign($('.frame').style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${Math.max(42, (H - 100 - h) / 2 + 16)}px` });
 }
 
-// Dalla cornice sullo schermo ai pixel del video (object-fit: cover).
+// Schermo <-> pixel del video (object-fit: cover).
+function mapping(v) {
+  const W = host.clientWidth, H = host.clientHeight, k = Math.max(W / v.videoWidth, H / v.videoHeight);
+  return { k, ox: (v.videoWidth * k - W) / 2, oy: (v.videoHeight * k - H) / 2 };
+}
 function frameInVideo(v) {
-  const W = host.clientWidth, H = host.clientHeight, f = $('.frame');
-  const k = Math.max(W / v.videoWidth, H / v.videoHeight);
-  const ox = (v.videoWidth * k - W) / 2, oy = (v.videoHeight * k - H) / 2;
+  const f = $('.frame'), { k, ox, oy } = mapping(v);
   return { x: (f.offsetLeft + ox) / k, y: (f.offsetTop + oy) / k, w: f.offsetWidth / k, h: f.offsetHeight / k };
 }
-
-async function grab(v, r) {
-  const c = V.makeCanvas(v.videoWidth, v.videoHeight), g = c.getContext('2d');
-  let best = -1;
-  for (let i = 0; i < 4; i++) { // tieni il fotogramma più nitido
-    const s = V.sharpness(v, v.videoWidth, v.videoHeight, r);
-    if (s > best) { best = s; g.drawImage(v, 0, 0); }
-    await new Promise((ok) => setTimeout(ok, 90));
-  }
-  return c;
+function outline(quad, state = '') {
+  const p = $('.quad.live polygon');
+  if (!p) return;
+  $('.cam').dataset.state = quad ? state : '';
+  if (!quad) { p.setAttribute('points', ''); return; }
+  const { k, ox, oy } = mapping($('video'));
+  p.setAttribute('points', quad.map((c) => `${(c.x * k - ox).toFixed(1)},${(c.y * k - oy).toFixed(1)}`).join(' '));
 }
 
-async function shoot() {
+function tick() {
+  clearTimeout(timer);
+  if (!host || !stream) return;
+  const t0 = performance.now();
+  if (!paused && !busy) look();
+  timer = setTimeout(tick, Math.max(15, TICK - (performance.now() - t0)));
+}
+
+function look() {
   const v = $('video');
-  if (busy || !v || !v.videoWidth) return;
+  if (!v || v.readyState < 2 || !v.videoWidth) return;
+  const now = performance.now(), quad = eye.find(v, v.videoWidth, v.videoHeight, frameInVideo(v)), calm = eye.motion();
+  if (!quad) {
+    still = 0; since = 0; prev = null; focusLog.length = 0;
+    if (++miss >= 6) { armed = blank = true; changed = 0; outline(null); say(miss < 70 ? 'Inquadra una carta' : 'Non vedo i bordi? Tocca il pulsante giallo'); }
+    return;
+  }
+  miss = 0;
+  const width = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y);
+  const move = prev ? Math.max(...quad.map((c, i) => Math.hypot(c.x - prev[i].x, c.y - prev[i].y))) / width : 1;
+  prev = quad;
+  const sharp = eye.focus(v, quad);
+  still = calm < 5 || (move < 0.02 && calm < 12) ? still + 1 : 0; // calm: il contorno può oscillare di qualche pixel, l'immagine no
+  if (!since) since = now;
+  const before = focusLog[focusLog.length - 1] || 0;
+  focusLog.push(sharp);
+  if (focusLog.length > 8) focusLog.shift();
+
+  if (!armed) {
+    outline(quad, 'done');
+    if (last && now < last.until) {
+      // Appena scattata: finché il fuoco migliora, sostituisce la foto già salvata con quella più nitida.
+      if (still >= 1 && sharp > last.sharp * 1.15) {
+        const card = cut(v, quad);
+        last.sharp = sharp; last.print = eye.print(quad); last.card = V.signature(card);
+        reference = Math.max(reference, sharp);
+        on.better(card);
+      }
+      return;
+    }
+    // Carta diversa senza che l'inquadratura sia mai rimasta vuota.
+    changed = last && still && V.similarity(eye.print(quad), last.print) < 0.8 ? changed + 1 : 0;
+    if (changed < 3) return;
+    armed = true; changed = 0; still = 0; since = now;
+  }
+  const settled = sharp >= 0.85 * Math.max(...focusLog) && sharp <= before * 1.12; // il fuoco non sta più salendo
+  const good = still >= 2 && settled && sharp >= reference * 0.6;
+  outline(quad, still ? 'lock' : 'seen');
+  say(still ? 'Metto a fuoco…' : 'Tieni ferma la carta');
+  // La prima volta non so quanto può essere nitida questa fotocamera: aspetta mezzo secondo in più.
+  if ((good && move < 0.05 && (reference || still >= 9)) || (still >= 2 && now - since > 1400)) capture(false, quad, sharp);
+}
+
+function cut(v, quad) {
+  full.width = v.videoWidth; full.height = v.videoHeight;
+  full.getContext('2d').drawImage(v, 0, 0);
+  const q = quad ? V.findFrom(full, full.width, full.height, quad) : V.findNear(full, full.width, full.height, frameInVideo(v));
+  const card = V.enhance(V.warp(full, full.width, full.height, q));
+  full.width = full.height = 1;
+  return card;
+}
+
+function capture(byHand, quad = prev, sharp = 0) {
+  const v = $('video');
+  if (busy || !v || !v.videoWidth || !full) return;
   busy = true;
   const mine = host;
-  $('.shot').disabled = true;
-  $('.frame').classList.add('busy');
-  try {
-    let result = [], read = null;
-    for (let n = 0; n < 2 && !isSure(result); n++) {
-      say(n ? 'Riprovo, tieni ferma la carta…' : 'Leggo la carta…');
-      const r = frameInVideo(v);
-      const shot = await grab(v, r);
-      const card = V.warp(shot, shot.width, shot.height, V.findNear(shot, shot.width, shot.height, r));
-      shot.width = 0;
-      const next = await identify(card, read); // il secondo scatto somma il testo del primo
-      if (host !== mine) return;
-      read = next.read;
-      if (!result.length || isSure(next.result) || (next.result.length && next.result[0].score > result[0].score)) result = next.result;
-    }
-    onResult({ result });
-    say(result.length ? HINT : 'Non l’ho riconosciuta. Più luce, niente riflessi.');
-  } catch (e) {
-    if (host === mine) say('Lettura non riuscita. Controlla la connessione al primo uso e riprova.');
-  } finally {
-    if (host === mine) { busy = false; $('.shot').disabled = false; $('.frame').classList.remove('busy'); }
-  }
-}
-
-export async function identify(card, before) {
-  const read = await ocr.read(card);
-  if (before) { read.name += `\n${before.name}`; read.bottom += `\n${before.bottom}`; }
-  let result = rank(cards, read, 20, 0.5);
-  if (!result.length || !result[0].named || result[0].score < 1.5) {
-    read.name += `\n${await ocr.readNameAgain(card)}`;
-    result = rank(cards, read, 20, 0.5);
-  }
-  if (result.length && !isSure(result)) await compareArt(card, result);
-  card.width = 0;
-  result = result.filter((r) => r.score >= 0.75 && !(r.art < 0.4)).slice(0, 8);
-  return { result, read };
-}
-
-// Spareggio tra candidate vicine confrontando l'illustrazione.
-async function compareArt(card, result) {
-  const mine = V.signature(card);
-  await Promise.all(result.map(async (r) => {
+  outline(quad, 'done');
+  say('Presa! Passa alla prossima', 'ok');
+  const fl = $('.flash');
+  fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+  full.width = v.videoWidth; full.height = v.videoHeight;
+  full.getContext('2d').drawImage(v, 0, 0); // il fotogramma è quello di adesso, il resto può aspettare
+  setTimeout(() => {
+    if (host !== mine || !full) return;
     try {
-      const im = new Image();
-      im.crossOrigin = 'anonymous';
-      const loaded = new Promise((ok, no) => { im.onload = ok; im.onerror = no; setTimeout(no, 4000); });
-      im.src = image(r.card);
-      await loaded;
-      r.art = V.similarity(mine, V.signature(im));
-      r.score += 0.8 * Math.max(0, r.art);
-    } catch (e) { /* offline o immagine assente: resta il punteggio del testo */ }
-  }));
-  result.sort((a, b) => b.score - a.score);
+      const q = quad ? V.findFrom(full, full.width, full.height, quad) : V.findNear(full, full.width, full.height, frameInVideo(v));
+      const card = V.enhance(V.warp(full, full.width, full.height, q));
+      full.width = full.height = 1;
+      armed = false; changed = 0;
+      const print = V.signature(card);
+      const twice = !!last && V.similarity(print, last.card) > 0.93 && !byHand;
+      last = { sharp: sharp || Infinity, until: performance.now() + 1500, card: print, print: quad ? eye.print(quad) : print };
+      if (sharp) reference = reference ? reference * 0.7 + sharp * 0.3 : sharp;
+      const same = twice && !blank; // la stessa carta, mai tolta: non è una seconda copia
+      blank = false;
+      if (same) card.width = 0; else on.shot(card, { dup: twice });
+    } catch (e) { say('Foto non riuscita, riprova'); }
+    busy = false;
+  }, 30);
 }
 
 /* ---- foto dalla libreria: angoli proposti e correggibili ---- */
@@ -147,10 +193,12 @@ async function fromFile(file) {
   pic.getContext('2d').drawImage(img, 0, 0, pic.width, pic.height);
   URL.revokeObjectURL(src);
   const quad = V.findAnywhere(pic, pic.width, pic.height);
-  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  const handlers = on;
+  stop();
+  host = mine; on = handlers;
   pic.className = 'still';
   host.innerHTML = `<div class="cam"><svg class="quad"><polygon/></svg><p class="msg">Trascina i punti sugli angoli della carta</p>
-    <div class="ctl"><button class="again">Annulla</button><button class="go btn" style="width:150px">Riconosci</button></div></div>`;
+    <div class="ctl"><button class="again">Annulla</button><button class="go btn" style="width:150px">Usa questa</button></div></div>`;
   const cam = $('.cam');
   cam.prepend(pic);
   const W = host.clientWidth, H = host.clientHeight, s = Math.min(W / pic.width, H / pic.height);
@@ -172,17 +220,13 @@ async function fromFile(file) {
     cam.insertBefore(h, $('.ctl'));
   });
   draw();
-  $('.again').onclick = () => start(host, onResult);
-  $('.go').onclick = async () => {
-    if (busy) return;
-    busy = true; $('.go').disabled = true; say('Leggo la carta…');
-    try {
-      const { result } = await identify(V.warp(pic, pic.width, pic.height, quad));
-      if (host !== mine) return;
-      busy = false;
-      const cb = onResult;
-      start(host, cb);
-      cb({ result });
-    } catch (e) { busy = false; if (host === mine) { $('.go').disabled = false; say('Lettura non riuscita, riprova.'); } }
+  const back = () => start(mine, handlers);
+  $('.again').onclick = back;
+  $('.go').onclick = () => {
+    $('.go').disabled = true;
+    const card = V.enhance(V.warp(pic, pic.width, pic.height, quad));
+    pic.width = 0;
+    back();
+    handlers.shot(card, {});
   };
 }

@@ -2,8 +2,10 @@ import * as cat from './catalog.js';
 import * as store from './store.js';
 import * as pr from './prices.js';
 import * as scan from './scan.js';
+import * as photos from './photos.js';
+import * as inbox from './inbox.js';
 import { lineChart } from './chart.js';
-import { norm, isSure } from './match.js';
+import { norm } from './match.js';
 
 const view = document.getElementById('view'), sheet = document.getElementById('sheet'), shade = document.getElementById('shade');
 const items = new Map(), wish = new Map();
@@ -25,7 +27,8 @@ function toast(t) {
   el.textContent = t; el.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600);
 }
-const thumb = (c, q = 'low', extra = '') => `<span class="thumb">${extra}${esc(c.num)}<img loading="lazy" crossorigin="anonymous" alt="" data-en="${c.it ? cat.image(c, q, 'en') : ''}" src="${cat.image(c, q)}"></span>`;
+// La tua foto, se c'è, prende il posto di quella del catalogo.
+const thumb = (c, q = 'low', extra = '', photo = '') => (photo ? `<span class="thumb">${extra}<img data-photo="${esc(photo)}" ${q === 'high' ? 'data-full="1"' : ''} alt=""></span>` : `<span class="thumb">${extra}${esc(c.num)}<img loading="lazy" crossorigin="anonymous" alt="" data-en="${c.it ? cat.image(c, q, 'en') : ''}" src="${cat.image(c, q)}"></span>`);
 // Immagine italiana assente: prova quella inglese, poi resta il numero della carta.
 document.addEventListener('error', (e) => {
   const i = e.target;
@@ -65,12 +68,13 @@ async function snapshot() {
   await store.put('days', d);
 }
 async function addItem(card, f) {
-  const same = [...items.values()].find((i) => i.cid === card.id && i.v === f.v && i.cond === f.cond && i.lang === f.lang && i.buy === f.buy && i.manual == null && !i.note);
+  const same = !f.photo && [...items.values()].find((i) => i.cid === card.id && i.v === f.v && i.cond === f.cond && i.lang === f.lang && i.buy === f.buy && i.manual == null && !i.note && !i.photo);
   const it = same ? { ...same, qty: same.qty + f.qty } : { id: uid(), cid: card.id, added: new Date().toISOString(), note: '', manual: null, ...f };
   await store.put('items', it);
   items.set(it.id, it);
   if (wish.has(card.id)) { wish.delete(card.id); await store.del('wish', card.id); }
   await snapshot();
+  return it;
 }
 async function updatePrices(force) {
   if (busy) return;
@@ -106,7 +110,7 @@ function hero(t) {
     <p class="sub" id="status">${esc(statusText())}</p></header>`;
 }
 
-const FILTERS = { all: 'Tutte', dup: 'Doppioni', holo: 'Holo e reverse', rising: 'In salita', wish: 'Desideri' };
+const FILTERS = { all: 'Tutte', dup: 'Doppioni', holo: 'Holo e reverse', rising: 'In salita', check: 'Versione da verificare', wish: 'Desideri' };
 const SORTS = { added: 'Aggiunte di recente', value: 'Valore', change: 'Variazione', name: 'Nome', set: 'Set e numero' };
 function filtered() {
   const q = norm(ui.q);
@@ -116,6 +120,7 @@ function filtered() {
   const ch = (r) => (r.q && r.q.avg30 && r.q.trend ? r.q.trend / r.q.avg30 : 1);
   if (ui.filter === 'dup') rs = rs.filter((r) => per[r.card.id] > 1);
   if (ui.filter === 'holo') rs = rs.filter((r) => !r.v.key.startsWith('normal'));
+  if (ui.filter === 'check') rs = rs.filter((r) => r.it.chk);
   if (ui.filter === 'rising') rs = rs.filter((r) => ch(r) > 1.005);
   const by = {
     added: (a, b) => (a.it.added < b.it.added ? 1 : -1), value: (a, b) => b.price - a.price, change: (a, b) => ch(b) - ch(a),
@@ -124,10 +129,10 @@ function filtered() {
   };
   return rs.sort(by[ui.sort]);
 }
-const itemRow = (r) => `<button class="item" data-act="item" data-id="${r.it.id}">${thumb(r.card)}<span class="mid"><b>${esc(r.card.name)}</b>
-  <small>${esc(r.card.set.name)} · ${esc(cat.printed(r.card))}</small><small>${esc(cat.variantLabel(r.v.key))} · ${r.it.cond} · ${r.it.lang}</small></span>
+const itemRow = (r) => `<button class="item" data-act="item" data-id="${esc(r.it.id)}">${thumb(r.card, 'low', '', r.it.photo)}<span class="mid"><b>${esc(r.card.name)}</b>
+  <small>${esc(r.card.set.name)} · ${esc(cat.printed(r.card))}</small><small>${r.it.chk ? '<em>Versione?</em> ' : ''}${esc(cat.variantLabel(r.v.key))} · ${r.it.cond} · ${r.it.lang}</small></span>
   <span class="end">${r.price ? eur(r.price) : '<span class="mute">n.d.</span>'}${r.it.manual != null ? '<small>tuo prezzo</small>' : change(r.q)}${r.it.qty > 1 ? ` <span class="qty">×${r.it.qty}</span>` : ''}</span></button>`;
-const cell = (c, own, foot, act = 'card') => `<button class="cell ${own ? '' : 'miss'}" data-act="${act}" data-id="${esc(c.id)}">${thumb(c, 'low', own > 1 ? `<i class="badge">${own}</i>` : '')}<span>${esc(c.name)}</span><span class="mute">${foot}</span></button>`;
+const cell = (c, own, foot, act = 'card', photo = '') => `<button class="cell ${own ? '' : 'miss'}" data-act="${act}" data-id="${esc(c.id)}">${thumb(c, 'low', own > 1 ? `<i class="badge">${own}</i>` : '', photo)}<span>${esc(c.name)}</span><span class="mute">${foot}</span></button>`;
 
 function listHtml() {
   if (ui.filter === 'wish') {
@@ -138,16 +143,16 @@ function listHtml() {
   const rs = filtered();
   if (!rs.length) return '<div class="empty"><p>Nessuna carta corrisponde.</p></div>';
   const cut = rs.slice(0, limit);
-  return (ui.grid ? `<div class="grid">${cut.map((r) => cell(r.card, r.it.qty, r.price ? eur(r.price) : 'n.d.', 'item').replace(`data-id="${esc(r.card.id)}"`, `data-id="${r.it.id}"`)).join('')}</div>`
+  return (ui.grid ? `<div class="grid">${cut.map((r) => cell(r.card, r.it.qty, r.price ? eur(r.price) : 'n.d.', 'item', r.it.photo).replace(`data-id="${esc(r.card.id)}"`, `data-id="${esc(r.it.id)}"`)).join('')}</div>`
     : `<div class="list">${cut.map(itemRow).join('')}</div>`)
     + (rs.length > limit ? `<div class="empty"><button class="btn alt" data-act="morerows">Mostra altre ${Math.min(80, rs.length - limit)}</button></div>` : '');
 }
 function home() {
   if (!items.size && !wish.size) {
-    view.innerHTML = `${hero(totals([]))}<div class="empty"><h2>Il raccoglitore è vuoto</h2><p>Inquadra la prima carta: leggo nome e numero e la trovo tra ${cat.cards.length.toLocaleString('it-IT')} carte.</p><button class="btn" data-tab="scan">Scansiona una carta</button><button class="btn alt" data-act="search">Cerca per nome</button></div>`;
+    view.innerHTML = `${hero(totals([]))}<div id="todo">${todoHtml()}</div><div class="empty"><h2>Il raccoglitore è vuoto</h2><p>Inquadra la prima carta: la fotografo da sola e la cerco tra ${cat.cards.length.toLocaleString('it-IT')} carte.</p><button class="btn" data-tab="scan">Scansiona una carta</button><button class="btn alt" data-act="search">Cerca per nome</button></div>`;
     return;
   }
-  view.innerHTML = `${hero(totals(rows()))}<div class="tools"><div class="row"><input class="search" id="q" type="search" placeholder="Cerca nella collezione" aria-label="Cerca nella collezione" value="${esc(ui.q)}" autocomplete="off">
+  view.innerHTML = `${hero(totals(rows()))}<div id="todo">${todoHtml()}</div><div class="tools"><div class="row"><input class="search" id="q" type="search" placeholder="Cerca nella collezione" aria-label="Cerca nella collezione" value="${esc(ui.q)}" autocomplete="off">
     <button class="chip" style="min-height:42px" data-act="grid">${ui.grid ? 'Elenco' : 'Griglia'}</button></div>
     <div class="chips">${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" data-act="filter" data-id="${k}" aria-pressed="${ui.filter === k}">${v}</button>`).join('')}</div>
     ${ui.filter === 'wish' ? '' : `<div class="row" style="margin-top:8px"><select id="sort" aria-label="Ordina">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${ui.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`}</div>
@@ -170,22 +175,95 @@ function setList() {
   view.querySelector('input').oninput = (e) => { ui.setQ = e.target.value; view.querySelector('.list').innerHTML = html(); };
 }
 function oneSet() {
+  const mine = new Map([...items.values()].filter((i) => i.photo).map((i) => [i.cid, i.photo]));
   const s = openSet, own = owned(), n = s.cards.filter((c) => own.has(c.id)).length;
   const list = s.cards.filter((c) => ui.missing === 'all' || (ui.missing === 'own') === own.has(c.id));
   view.innerHTML = `<div class="title" style="padding-bottom:0"><button class="back" data-act="sets">‹ Set</button></div>
     <div style="padding:0 16px"><h1 style="font-size:24px">${esc(s.name)}</h1><p class="mute">${n} di ${s.cards.length} carte · ${n && n / s.cards.length < 0.01 ? 'meno dell’1' : Math.floor((n / s.cards.length) * 100)}%</p><div class="bar"><i style="width:${(n / s.cards.length) * 100}%"></i></div></div>
     <div class="chips" style="margin:12px 0 0">${[['all', 'Tutte'], ['miss', 'Mancanti'], ['own', 'Possedute']].map(([k, l]) => `<button class="chip" data-act="missing" data-id="${k}" aria-pressed="${ui.missing === k}">${l}</button>`).join('')}</div>
-    ${list.length ? `<div class="grid">${list.map((c) => cell(c, own.get(c.id) || 0, esc(cat.printed(c)))).join('')}</div>` : `<div class="empty"><p>${ui.missing === 'own' ? 'Non hai ancora carte di questo set.' : 'Set completo!'}</p></div>`}`;
+    ${list.length ? `<div class="grid">${list.map((c) => cell(c, own.get(c.id) || 0, esc(cat.printed(c)), 'card', mine.get(c.id))).join('')}</div>` : `<div class="empty"><p>${ui.missing === 'own' ? 'Non hai ancora carte di questo set.' : 'Set completo!'}</p></div>`}`;
 }
 
+let attach = null, noteT; // attach: carta già in collezione a cui stai facendo la foto
+const recent = []; // aggiunte in questa sessione
 function scanView() {
   view.innerHTML = '';
-  scan.start(view, ({ result, manual }) => {
-    if (manual) return searchSheet();
-    if (!result.length) return toast('Carta non riconosciuta: riprova o cercala per nome');
-    addSheet(result[0].card, { alts: result.slice(1).map((r) => r.card), sure: isSure(result) });
+  scan.start(view, {
+    ready: () => { tray(); if (attach) note('Fotografa la carta: la foto verrà aggiunta a quella in collezione'); },
+    manual: () => searchSheet(), tray: inboxSheet,
+    better: (card) => { if (lastShot) inbox.improve(lastShot, card).catch(() => {}); },
+    shot: async (card, { dup } = {}) => {
+      const id = uid();
+      try {
+        if (attach) {
+          const it = items.get(attach), old = it.photo;
+          attach = null;
+          await photos.save(id, card);
+          const up = { ...it, photo: id };
+          await store.put('items', up); items.set(up.id, up);
+          await photos.remove(old);
+          tab = 'home'; render(); itemSheet(up.id);
+          return toast('Foto salvata');
+        }
+        lastShot = id;
+        await inbox.push(id, card, { dup, hold: 1500 });
+      } catch (e) { toast('Foto non salvata: memoria dell’iPhone piena?'); }
+    },
   });
 }
+let lastShot = null;
+function tray() {
+  const b = view.querySelector('.tray');
+  if (!b) return;
+  const all = [...inbox.scans.values()], lastItem = recent.map((id) => items.get(id)).find(Boolean), ask = inbox.toConfirm().length, w = inbox.waiting();
+  const ph = all.length ? all[all.length - 1].id : lastItem && lastItem.photo;
+  b.innerHTML = `${ph ? `<img data-photo="${esc(ph)}" alt="">` : ''}${ask ? `<i class="badge ask">${ask}</i>` : w ? '<i class="badge spin"></i>' : ''}`;
+  b.setAttribute('aria-label', `Carte scansionate: ${ask} da confermare, ${w} in analisi`);
+}
+function note(html, act = '') {
+  const n = view.querySelector('.note');
+  if (!n) return;
+  n.innerHTML = `<button ${act}>${html}</button>`;
+  clearTimeout(noteT);
+  noteT = setTimeout(() => { n.textContent = ''; }, 4500);
+}
+// Riconosciuta con certezza: entra subito in collezione con la tua foto.
+async function autoAdd(s, card) {
+  const it = await addItem(card, { v: card.variants[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null, photo: s.id, chk: card.variants.length > 1 });
+  await inbox.take(s.id);
+  recent.unshift(it.id);
+  const say = () => { const r = info(items.get(it.id) || it); note(`✓ ${esc(card.name)}${r.price ? ` · ${eur(r.price)}` : ''}`, `data-act="item" data-id="${it.id}"`); };
+  say(); tray();
+  if (navigator.onLine && pr.stale(card, card.variants[0])) pr.fetchCard(card).then(async () => { say(); await snapshot(); if (sheetKind === 'inbox') inboxSheet(true); }, () => {});
+}
+function inboxChanged() {
+  tray();
+  if (sheetKind === 'inbox') inboxSheet(true);
+  const b = view.querySelector('#todo');
+  if (b) b.innerHTML = todoHtml();
+}
+const todoHtml = () => { const n = inbox.toConfirm().length, w = inbox.waiting(); return n || w ? `<button class="todo" data-act="inbox"><b>${n ? plural(n, 'carta da confermare', 'carte da confermare') : plural(w, 'carta in analisi', 'carte in analisi')}</b><span>Apri ›</span></button>` : ''; };
+const scanRow = (s, title, sub) => `<button class="item" data-act="scan" data-id="${esc(s.id)}"><span class="thumb"><img data-photo="${esc(s.id)}" alt=""></span><span class="mid"><b>${title}</b><small>${sub}</small></span><span class="end mute">›</span></button>`;
+function inboxSheet(keep) {
+  const y = keep === true ? sheet.scrollTop : 0, ask = inbox.toConfirm(), wait = [...inbox.scans.values()].filter((s) => s.state === 'wait'), done = recent.map((id) => items.get(id)).filter(Boolean).map(info).filter(Boolean);
+  const sec = (h, l) => (l.length ? `<h3 class="sec">${h}</h3><div class="list bleed">${l.join('')}</div>` : '');
+  openSheet(`${head('Carte scansionate')}
+    ${sec('Da confermare', ask.map((s) => { const c = cat.byId.get(s.cand[0]); return c ? scanRow(s, `${esc(c.name)}?`, `${esc(c.set.name)} · ${esc(cat.printed(c))}`) : scanRow(s, 'Non riconosciuta', 'Tocca per cercarla a mano'); }))}
+    ${sec('In analisi', wait.map((s) => `<div class="item"><span class="thumb"><img data-photo="${esc(s.id)}" alt=""></span><span class="mid"><b>${inbox.current === s.id ? 'Leggo la carta…' : 'In coda'}</b><small>La foto è già salvata</small></span></div>`))}
+    ${sec('Aggiunte adesso', done.map(itemRow))}
+    ${ask.length + wait.length + done.length ? '' : '<div class="empty"><p>Le carte che fotografi compaiono qui.</p></div>'}`, 'inbox');
+  sheet.scrollTop = y;
+}
+function scanSheet(id) {
+  const s = inbox.scans.get(id);
+  if (!s) return inboxSheet();
+  const cs = s.cand.map((c) => cat.byId.get(c)).filter(Boolean);
+  if (cs.length) return addSheet(cs[0], { alts: cs.slice(1), scan: s });
+  openSheet(`${head('Non riconosciuta')}<button class="big" data-act="zoom" data-id="${esc(id)}"><img data-photo="${esc(id)}" data-full="1" alt="La tua foto"></button>
+    <div class="stack"><button class="btn" data-act="search">Cercala a mano</button><button class="btn warn" data-act="discard" data-id="${esc(id)}">Elimina la foto</button></div>`);
+  ctxScan = s;
+}
+const nextScan = () => (inbox.toConfirm().length ? inboxSheet() : closeSheet());
 
 function value() {
   const rs = rows(), t = totals(rs);
@@ -203,8 +281,8 @@ function value() {
 function more() {
   const own = items.size;
   view.innerHTML = `<div class="title"><h1>Altro</h1></div>
-    <section class="pane"><h2>Copia di sicurezza</h2><p class="mute">La collezione vive solo su questo iPhone. Salva una copia ogni tanto in File o iCloud.</p>
-      <button class="btn" data-act="backup" ${own || wish.size ? '' : 'disabled'}>Salva una copia</button><label class="btn alt">Ripristina una copia<input type="file" accept=".json,application/json" hidden id="restore"></label></section>
+    <section class="pane"><h2>Copia di sicurezza</h2><p class="mute">Collezione e foto vivono solo su questo iPhone. Salva una copia ogni tanto in File o iCloud.</p>
+      <button class="btn" data-act="backup" ${own || wish.size ? '' : 'disabled'}>Salva una copia con le foto</button><button class="btn alt" data-act="backupdata" ${own || wish.size ? '' : 'disabled'}>Salva solo i dati (file piccolo)</button><label class="btn alt">Ripristina una copia<input type="file" hidden id="restore"></label></section>
     <section class="pane"><h2>Inventario</h2><p class="mute">Esporta l'elenco per Excel o Numbers.</p><button class="btn alt" data-act="csv" ${own ? '' : 'disabled'}>Esporta CSV</button></section>
     <section class="pane"><h2>Prezzi</h2><p class="mute">Guida prezzi giornaliera di Cardmarket, letta tramite TCGdex. Si aggiorna da sola quando apri l'app.</p><button class="btn alt" data-act="refresh">Aggiorna i prezzi ora</button></section>
     <section class="pane"><h2>Informazioni</h2><p class="mute">Catalogo di ${cat.cards.length.toLocaleString('it-IT')} carte da TCGdex. Il riconoscimento avviene sul telefono: le foto non vengono inviate. App personale non affiliata a Nintendo, The Pokémon Company o Cardmarket. Nomi, marchi e immagini delle carte sono dei rispettivi titolari.</p><p><a class="back" href="LICENZE-TERZE-PARTI.txt" target="_blank" rel="noopener">Licenze del software incluso</a></p></section>`;
@@ -213,10 +291,11 @@ function more() {
 
 /* ---------- pannelli ---------- */
 let sheetToken = 0;
-function openSheet(html) { sheetToken++; sheet.innerHTML = html; sheet.hidden = shade.hidden = false; sheet.scrollTop = 0; return sheetToken; }
-function closeSheet() { sheetToken++; sheet.hidden = shade.hidden = true; sheet.innerHTML = ''; }
+let sheetKind = '', ctxScan = null; // ctxScan: foto in attesa di un nome
+function openSheet(html, kind = '') { sheetToken++; sheetKind = kind; ctxScan = null; scan.pause(true); sheet.innerHTML = html; sheet.hidden = shade.hidden = false; sheet.scrollTop = 0; return sheetToken; }
+function closeSheet() { sheetToken++; sheetKind = ''; ctxScan = null; if (tab === 'scan') scan.pause(false); sheet.hidden = shade.hidden = true; sheet.innerHTML = ''; }
 const head = (t) => `<div class="shead"><h2>${t}</h2><button class="close" data-act="close" aria-label="Chiudi">×</button></div>`;
-const top = (c, p) => `<div class="top">${thumb(c, 'high')}<div><h3>${esc(c.name)}</h3><p class="mute">${esc(c.set.name)}<br>${esc(cat.printed(c))} · ${esc(cat.RARITY[c.rarity] || c.rarity)}</p><p class="price" id="p">${p}</p><p id="pc"></p></div></div>`;
+const top = (c, p, photo) => `${photo ? `<div class="cmp"><button data-act="zoom" data-id="${esc(photo)}">${thumb(c, 'high', '', photo)}<small>La tua</small></button><div>${thumb(c, 'high')}<small>Catalogo</small></div></div>` : ''}<div class="top">${photo ? '' : thumb(c, 'high')}<div><h3>${esc(c.name)}</h3><p class="mute">${esc(c.set.name)}<br>${esc(cat.printed(c))} · ${esc(cat.RARITY[c.rarity] || c.rarity)}</p><p class="price" id="p">${p}</p><p id="pc"></p></div></div>`;
 const variantField = (c, sel) => (c.variants.length > 1 ? `<div class="field"><span>Versione</span><div class="wrap">${c.variants.map((v) => `<button class="chip" data-v="${esc(v.key)}" aria-pressed="${v.key === sel}">${esc(cat.variantLabel(v.key))}</button>`).join('')}</div></div>` : `<div class="field"><span>Versione</span>${esc(cat.variantLabel(sel))}</div>`);
 const opts = (o, s) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === s ? 'selected' : ''}>${o === COND ? `${k} · ${v}` : v}</option>`).join('');
 const fields = (f) => `<div class="two"><div class="field"><label for="cond">Condizione</label><select id="cond">${opts(COND, f.cond)}</select></div><div class="field"><label for="lang">Lingua</label><select id="lang">${opts(LANG, f.lang)}</select></div></div>
@@ -250,15 +329,17 @@ async function livePrice(card, getV, token) {
 }
 const DEF = { cond: localStorage.getItem('cond') || 'NM', lang: 'IT' };
 
-function addSheet(card, { alts = [], sure = true } = {}) {
+function addSheet(card, { alts = [], scan: s = null } = {}) {
   const f = { v: card.variants[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null }, have = owned().get(card.id) || 0;
-  const token = openSheet(`${head(alts.length ? (sure ? 'Riconosciuta' : 'È questa?') : 'Carta')}${top(card, '…')}
+  const token = openSheet(`${head(s ? 'È questa?' : 'Carta')}${top(card, '…', s && s.id)}
+    ${s && s.dup ? '<p class="mute" style="margin-bottom:10px">Somiglia molto all’ultima fotografata: aggiungila solo se è una seconda copia.</p>' : ''}
     ${card.twins ? `<div class="twin"><b>Originale o ristampa?</b><p>La ristampa porta il numero dell'originale, ma il valore cambia molto. Se sulla tua carta c'è il logo ${[...new Set((card.reprint ? [card] : card.twins).map((c) => (/30/.test(c.set.name) ? 'dei 30 anni' : 'dei 25 anni')))].join(' o ')}, è la ristampa.</p><div class="wrap">${[card, ...card.twins].sort((a, b) => (a.set.date < b.set.date ? -1 : 1)).map((c) => `<button class="chip" data-twin="${esc(c.id)}" aria-pressed="${c === card}">${esc(c.set.name)} · ${c.set.date.slice(0, 4)}</button>`).join('')}</div></div>` : ''}
-    ${alts.length ? `<p class="mute" style="margin-bottom:6px">${sure ? 'Non è lei? Scegli tra le simili' : 'Lettura incerta: controlla il numero o scegli tra queste'}</p><div class="alts">${alts.map((c) => cell(c, 1, `${esc(c.set.code || c.set.id)} ${esc(cat.printed(c))}`, 'alt')).join('')}</div>` : ''}
+    ${alts.length ? `<p class="mute" style="margin-bottom:6px">Non è lei? Scegli tra le simili</p><div class="alts">${alts.map((c) => cell(c, 1, `${esc(c.set.code || c.set.id)} ${esc(cat.printed(c))}`, 'alt')).join('')}</div>` : ''}
     ${variantField(card, f.v)}${fields(f)}<div id="st"></div>${have ? `<p class="mute">Ne hai già ${have}.</p>` : ''}
     <div class="stack"><button class="btn" id="add">Aggiungi alla collezione</button>
-    ${have ? '' : `<button class="btn alt" id="wish">${wish.has(card.id) ? 'Togli dai desideri' : 'Aggiungi ai desideri'}</button>`}
-    <button class="btn alt" data-act="search">Cerca un'altra carta</button><a class="btn alt" id="cm" target="_blank" rel="noopener">Vedi le offerte su Cardmarket</a></div>`);
+    ${have || s ? '' : `<button class="btn alt" id="wish">${wish.has(card.id) ? 'Togli dai desideri' : 'Aggiungi ai desideri'}</button>`}
+    <button class="btn alt" data-act="search">Cerca un'altra carta</button><a class="btn alt" id="cm" target="_blank" rel="noopener">Vedi le offerte su Cardmarket</a>${s ? `<button class="btn warn" data-act="discard" data-id="${esc(s.id)}">Elimina la foto</button>` : ''}</div>`);
+  ctxScan = s;
   let repaint = () => {};
   const link = () => { sheet.querySelector('#cm').href = cat.cardmarketUrl(card, cat.variantOf(card, f.v), sheet.querySelector('#lang').value); };
   bindForm(f, () => { link(); repaint(); });
@@ -266,14 +347,15 @@ function addSheet(card, { alts = [], sure = true } = {}) {
   link();
   repaint = () => livePrice(card, () => f.v, token);
   repaint();
-  sheet.querySelectorAll('[data-act=alt]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); addSheet(cat.byId.get(b.dataset.id), { alts: [card, ...alts].filter((c) => c.id !== b.dataset.id), sure: true }); }; });
-  sheet.querySelectorAll('[data-twin]').forEach((b) => { b.onclick = () => addSheet(cat.byId.get(b.dataset.twin), { alts, sure }); });
+  sheet.querySelectorAll('[data-act=alt]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); addSheet(cat.byId.get(b.dataset.id), { alts: [card, ...alts].filter((c) => c.id !== b.dataset.id), scan: s }); }; });
+  sheet.querySelectorAll('[data-twin]').forEach((b) => { b.onclick = () => addSheet(cat.byId.get(b.dataset.twin), { alts, scan: s }); });
   sheet.querySelector('#add').onclick = async (e) => {
     e.target.disabled = true;
     readForm(f);
     localStorage.setItem('cond', DEF.cond = f.cond); DEF.lang = f.lang;
-    try { await addItem(card, f); } catch (err) { e.target.disabled = false; return toast('Salvataggio non riuscito: memoria piena?'); }
-    closeSheet();
+    if (s) f.photo = s.id;
+    try { const it = await addItem(card, f); if (s) { recent.unshift(it.id); await inbox.take(s.id); } } catch (err) { e.target.disabled = false; return toast('Salvataggio non riuscito: memoria piena?'); }
+    if (s) nextScan(); else closeSheet();
     toast(`${card.name} aggiunta`);
     if (tab !== 'scan') render(true);
   };
@@ -287,10 +369,11 @@ function addSheet(card, { alts = [], sure = true } = {}) {
 function itemSheet(id) {
   const r = info(items.get(id));
   const f = { ...r.it, v: r.v.key };
-  const token = openSheet(`${head('In collezione')}${top(r.card, '…')}<div id="st"></div><section class="chart" id="chart"></section>
+  const token = openSheet(`${head('In collezione')}${top(r.card, '…', r.it.photo)}<div id="st"></div><section class="chart" id="chart"></section>
+    ${f.chk ? '<p class="check">Controlla la versione: normale e reverse hanno lo stesso numero ma prezzi diversi.</p>' : ''}
     ${variantField(r.card, f.v)}${fields(f)}<div class="two"><div class="field"><label for="manual">Il tuo prezzo (€)</label><input id="manual" inputmode="decimal" placeholder="usa Cardmarket" value="${f.manual != null ? String(f.manual).replace('.', ',') : ''}"></div>
     <div class="field"><label for="note">Nota</label><input id="note" maxlength="200" placeholder="es. scatola 2" value="${esc(f.note || '')}"></div></div>
-    <div class="stack"><button class="btn" id="save">Salva</button><a class="btn alt" id="cm" target="_blank" rel="noopener">Vedi le offerte su Cardmarket</a><button class="btn warn" id="del">Rimuovi dalla collezione</button></div>`);
+    <div class="stack"><button class="btn" id="save">Salva</button><button class="btn alt" data-act="shoot" data-id="${esc(id)}">${r.it.photo ? 'Rifai la foto' : 'Aggiungi la tua foto'}</button><a class="btn alt" id="cm" target="_blank" rel="noopener">Vedi le offerte su Cardmarket</a><button class="btn warn" id="del">Rimuovi dalla collezione</button></div>`);
   const paint = async () => {
     sheet.querySelector('#cm').href = cat.cardmarketUrl(r.card, cat.variantOf(r.card, f.v), sheet.querySelector('#lang').value);
     const draw = () => { if (token !== sheetToken) return; const q = pr.quote(r.card, cat.variantOf(r.card, f.v)); lineChart(sheet.querySelector('#chart'), q ? q.hist : [], eur, `Prezzo di ${r.card.name}`); };
@@ -302,18 +385,20 @@ function itemSheet(id) {
   sheet.querySelector('#save').onclick = async () => {
     readForm(f);
     const m = sheet.querySelector('#manual').value.trim();
-    f.manual = m ? num(m) : null; f.note = sheet.querySelector('#note').value.trim();
+    f.chk = false; f.manual = m ? num(m) : null; f.note = sheet.querySelector('#note').value.trim();
     await store.put('items', f); items.set(id, f); await snapshot(); closeSheet(); render(true); toast('Salvata');
   };
   const d = sheet.querySelector('#del');
   d.onclick = async () => {
     if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = 'Tocca ancora per confermare'; return; }
-    await store.del('items', id); items.delete(id); await snapshot(); closeSheet(); render(true); toast(`${r.card.name} rimossa`);
+    await store.del('items', id); items.delete(id); await photos.remove(r.it.photo); await snapshot(); closeSheet(); render(true); toast(`${r.card.name} rimossa`);
   };
 }
 
 function searchSheet() {
+  const s = ctxScan;
   openSheet(`${head('Cerca una carta')}<input class="search" id="sq" type="search" placeholder="Nome e numero, es. Charizard 6/165" aria-label="Cerca una carta" autocomplete="off"><div id="sr" class="list" style="margin:12px -16px 0;min-height:50vh"><div class="empty"><p>Scrivi almeno due lettere o il numero stampato.</p></div></div>`);
+  ctxScan = s;
   const q = sheet.querySelector('#sq'), out = sheet.querySelector('#sr');
   let t;
   q.oninput = () => { clearTimeout(t); t = setTimeout(() => {
@@ -327,8 +412,8 @@ function searchSheet() {
 }
 
 /* ---------- file ---------- */
-async function saveFile(name, type, text) {
-  const file = new File([text], name, { type });
+async function saveFile(name, type, ...parts) {
+  const file = new File(parts, name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -336,7 +421,36 @@ async function saveFile(name, type, text) {
   a.href = URL.createObjectURL(file); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-const backup = () => saveFile(`godpack-${today()}.json`, 'application/json', JSON.stringify({ app: 'godpack', version: 1, items: [...items.values()], wish: [...wish.values()], prices: [...pr.prices.values()], days }));
+/* Copia con foto: "GODPACK2", lunghezza dell'intestazione (4 byte), intestazione JSON, poi le foto una dopo l'altra. */
+const MAGIC = 'GODPACK2';
+let packed = null; // iOS apre il foglio di condivisione solo subito dopo un tocco: prima si prepara, poi si salva
+async function backup(withPhotos) {
+  const d = { app: 'godpack', version: 2, items: [...items.values()], wish: [...wish.values()], prices: [...pr.prices.values()], days };
+  if (!withPhotos) return saveFile(`godpack-${today()}.json`, 'application/json', JSON.stringify(d));
+  openSheet(`${head('Copia con le foto')}<p class="mute" id="bk">Preparo la copia…</p><div class="stack"><button class="btn" id="bks" disabled>Salva il file</button></div>`);
+  const token = sheetToken, parts = [];
+  d.scans = [...inbox.scans.values()].map(({ ready, fail, ...s }) => s);
+  d.photos = [];
+  try {
+    const ids = await store.keys('photos');
+    for (const id of ids) {
+      if (token !== sheetToken) return;
+      const p = await store.get('photos', id);
+      if (!p) continue;
+      parts.push(new Blob([p.full, p.thumb]));
+      d.photos.push({ id, full: p.full.byteLength, thumb: p.thumb.byteLength });
+      sheet.querySelector('#bk').textContent = `Preparo la copia: ${parts.length} foto di ${ids.length}`;
+    }
+  } catch (e) { return toast('Copia non riuscita'); }
+  if (token !== sheetToken) return;
+  const headBytes = new TextEncoder().encode(JSON.stringify(d)), len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, headBytes.length, true);
+  packed = [MAGIC, len, headBytes, ...parts];
+  sheet.querySelector('#bk').textContent = `${plural(d.items.length, 'voce', 'voci')} e ${plural(d.photos.length, 'foto', 'foto')}, ${(packed.reduce((n, p) => n + (p.size || p.length), 0) / 1e6).toFixed(1).replace('.', ',')} MB. Pronta.`;
+  const b = sheet.querySelector('#bks');
+  b.disabled = false;
+  b.onclick = async () => { await saveFile(`godpack-${today()}-foto.godpack`, 'application/octet-stream', ...packed); packed = null; closeSheet(); };
+}
 function csv() {
   const q = (s) => { const t = String(s == null ? '' : s); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; }, n = (x) => (x ? x.toFixed(2).replace('.', ',') : '');
   const lines = [['Nome', 'Set', 'Sigla', 'Numero', 'Rarità', 'Versione', 'Condizione', 'Lingua', 'Quantità', 'Prezzo', 'Totale', 'Pagata', 'Media 30 gg', 'Aggiunta', 'Nota']];
@@ -344,37 +458,70 @@ function csv() {
   return saveFile(`collezione-${today()}.csv`, 'text/csv', `\ufeff${lines.map((l) => l.map(q).join(';')).join('\r\n')}`);
 }
 async function restore(file) {
-  let d;
+  let d, body = 0;
   try {
-    d = JSON.parse(await file.text());
+    if (await file.slice(0, 8).text() === MAGIC) {
+      const n = new DataView(await file.slice(8, 12).arrayBuffer()).getUint32(0, true);
+      d = JSON.parse(await file.slice(12, 12 + n).text());
+      body = 12 + n;
+      if (file.size !== body + d.photos.reduce((s, p) => s + p.full + p.thumb, 0) || !d.photos.every((p) => typeof p.id === 'string' && p.full > 0 && p.thumb > 0)) throw new Error();
+    } else d = JSON.parse(await file.text());
     if (d.app !== 'godpack' || !Array.isArray(d.items) || !d.items.every((i) => typeof i.id === 'string' && typeof i.cid === 'string' && typeof i.v === 'string' && typeof i.added === 'string' && COND[i.cond] && LANG[i.lang] && i.qty > 0)) throw new Error();
     for (const p of d.prices || []) if (typeof p.cm !== 'number' || !p.last || !Array.isArray(p.hist)) throw new Error();
+    for (const s of d.scans || []) if (typeof s.id !== 'string' || !Array.isArray(s.cand)) throw new Error();
   } catch (e) { return toast('Questo file non è una copia valida'); }
-  const go = () => store.replaceAll(d).then(async () => { closeSheet(); await loadData(); render(); updatePrices(); toast(`${plural(d.items.length, 'voce ripristinata', 'voci ripristinate')}`); }, () => toast('Ripristino non riuscito, collezione invariata'));
-  if (!items.size) return go();
-  openSheet(`${head('Sostituire la collezione?')}<p>Le ${items.size} voci attuali verranno sostituite dalle ${d.items.length} della copia.</p><div class="stack"><button class="btn" id="yes">Sostituisci</button><button class="btn alt" data-act="close">Annulla</button></div>`);
-  sheet.querySelector('#yes').onclick = go;
+  const go = async () => {
+    toast('Ripristino in corso…');
+    try {
+      let at = body;
+      for (const p of d.photos || []) {
+        await store.put('photos', { id: p.id, full: await file.slice(at, at + p.full).arrayBuffer(), thumb: await file.slice(at + p.full, at + p.full + p.thumb).arrayBuffer() });
+        at += p.full + p.thumb;
+      }
+      await store.replaceAll(d);
+      toast(`${plural(d.items.length, 'voce ripristinata', 'voci ripristinate')}`);
+    } catch (e) { toast('Ripristino non riuscito, collezione invariata'); }
+    await loadData(); await tidyPhotos(); closeSheet(); render(); updatePrices(); inbox.run().catch(() => {});
+  };
+  if (!items.size && !inbox.scans.size) return go();
+  const lost = [...items.values()].filter((i) => i.photo).length && !(d.photos || []).length && !d.items.some((i) => i.photo);
+  openSheet(`${head('Sostituire la collezione?')}<p>Le ${items.size} voci attuali verranno sostituite dalle ${d.items.length} della copia.${lost ? ' <b>La copia non contiene foto: quelle attuali andranno perse.</b>' : ''}</p><div class="stack"><button class="btn" id="yes">Sostituisci</button><button class="btn alt" data-act="close">Annulla</button></div>`);
+  sheet.querySelector('#yes').onclick = (e) => { e.target.disabled = true; go(); };
+}
+// Elimina le foto che nessuna carta usa più e toglie i riferimenti a foto assenti.
+async function tidyPhotos() {
+  const used = new Set([...items.values()].map((i) => i.photo).filter(Boolean).concat([...inbox.scans.keys()])), have = new Set(await store.keys('photos'));
+  for (const id of have) if (!used.has(id)) await photos.remove(id);
+  for (const i of items.values()) if (i.photo && !have.has(i.photo)) { i.photo = ''; await store.put('items', i); }
+}
+function zoom(id) {
+  const z = document.createElement('button');
+  z.className = 'zoom'; z.dataset.act = 'unzoom'; z.setAttribute('aria-label', 'Chiudi la foto');
+  z.innerHTML = `<img data-photo="${esc(id)}" data-full="1" alt="La tua carta">`;
+  document.body.append(z);
 }
 
 /* ---------- avvio ---------- */
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab],[data-act]');
   if (!b || b.disabled) return;
-  if (b.dataset.tab) { if (tab === b.dataset.tab && tab === 'scan') return; tab = b.dataset.tab; openSet = null; limit = 80; render(); return; }
+  if (b.dataset.tab) { if (tab === b.dataset.tab && tab === 'scan') return; tab = b.dataset.tab; attach = null; openSet = null; limit = 80; render(); return; }
   const id = b.dataset.id;
   ({
-    close: closeSheet, search: searchSheet, item: () => itemSheet(id), card: () => addSheet(cat.byId.get(id)),
+    close: closeSheet, search: searchSheet, item: () => itemSheet(id), card: () => addSheet(cat.byId.get(id), { scan: ctxScan }),
+    inbox: inboxSheet, scan: () => scanSheet(id), discard: async () => { await inbox.discard(id); nextScan(); toast('Foto eliminata'); },
+    shoot: () => { attach = id; closeSheet(); tab = 'scan'; render(); }, zoom: () => zoom(id), unzoom: () => b.remove(),
     grid: () => { ui.grid = !ui.grid; localStorage.setItem('grid', ui.grid ? '1' : '0'); render(true); },
     filter: () => { ui.filter = id; limit = 80; render(true); }, morerows: () => { limit += 80; render(true); },
     set: () => { openSet = cat.sets.find((s) => s.id === id); ui.missing = 'all'; render(); }, sets: () => { openSet = null; render(); },
-    missing: () => { ui.missing = id; render(true); }, refresh: () => updatePrices(true), backup, csv,
+    missing: () => { ui.missing = id; render(true); }, refresh: () => updatePrices(true), backup: () => backup(true), backupdata: () => backup(false), csv,
   }[b.dataset.act] || (() => {}))();
 });
 shade.onclick = closeSheet;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
 addEventListener('resize', scan.layout);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (tab === 'scan') scan.stop(); } else { if (tab === 'scan') scanView(); updatePrices(); }
+  if (document.hidden) { if (tab === 'scan') scan.stop(); } else { if (tab === 'scan') { scanView(); if (!sheet.hidden) scan.pause(true); } updatePrices(); inbox.run().catch(() => {}); }
 });
 async function loadData() {
   items.clear(); wish.clear(); pr.prices.clear();
@@ -382,13 +529,16 @@ async function loadData() {
   for (const w of await store.all('wish')) wish.set(w.cid, w);
   days = await store.all('days');
   await pr.load();
+  await inbox.load();
 }
 (async () => {
   try {
     await Promise.all([cat.load(), store.open()]);
     await loadData();
+    inbox.listen(inboxChanged, autoAdd);
     render();
     updatePrices();
+    inbox.run().catch(() => {});
   } catch (e) {
     view.innerHTML = '<p class="loading">Non riesco ad aprire il raccoglitore. Controlla la connessione, esci dalla navigazione privata e riapri.</p>';
   }

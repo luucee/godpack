@@ -112,7 +112,7 @@ export function rank(cards, read, limit = 8, min = 0.75) {
       + (hp && hp === c.hp ? 0.15 : 0)
       + (c.set.it ? 0.05 : 0);
     if (score < min) continue;
-    out.push({ card: c, score, exact: num === 1, named: ns > 0.6 });
+    out.push({ card: c, score, exact: num === 1, named: ns > 0.6, weak: num < 0.4 && norm(c.name).length <= 4 });
   }
   out.sort((a, b) => b.score - a.score);
   return out.slice(0, limit);
@@ -121,6 +121,10 @@ export function rank(cards, read, limit = 8, min = 0.75) {
 // Sicuro solo se il nome concorda con il numero o con l'illustrazione e nessun'altra carta è altrettanto plausibile.
 export function isSure(r) {
   if (r.length && r[0].card.twins) return false; // originale o ristampa: decide chi ha la carta in mano
-  if (r.length && r[0].named && r[0].art > 0.8 && r.slice(1).every((x) => r[0].art - (x.art || 0) > 0.15)) return true;
+  // Se di una carta omonima manca l'immagine, il confronto delle illustrazioni non prova nulla.
+  const blind = r.slice(1).some((x) => x.named && x.art === undefined);
+  // Un numero letto per intero che appartiene a un'altra carta smentisce l'illustrazione (ristampe).
+  if (r.length && !r[0].exact && r.slice(1).some((x) => x.exact)) return false;
+  if (r.length && r[0].named && r[0].art > 0.8 && !blind && r.slice(1).every((x) => r[0].art - (x.art || 0) > 0.15)) return true;
   return r.length > 0 && r[0].exact && r[0].named && (r.length === 1 || r[0].score - r[1].score >= 0.2);
 }

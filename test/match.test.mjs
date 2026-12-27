@@ -49,3 +49,13 @@ test('Pikachu del 30°: conta 023/128, non 01/30', () => {
   assert.ok(first('Pikachu PS 60', '045/128 14/30').every((x) => x.card.id !== '30th-c-014' || x.score < 1.5));
 });
 test('la pre-evoluzione non ruba il nome', () => assert.equal(first('FASE 1 Musharna Si evolve da Munna PS 100', '89/236')[0].card.id, 'sm11-89'));
+
+test('mai certa se di una omonima manca l’illustrazione', () => {
+  const card = { twins: null }, a = { card, named: true, art: 0.94, score: 2 };
+  assert.ok(!isSure([a, { card, named: true, score: 1.9 }]));
+  assert.ok(isSure([a, { card, named: true, art: 0.3, score: 1.9 }]));
+});
+test('mai certa se il numero letto è di un’altra carta', () => {
+  const card = { twins: null }, a = { card, named: true, art: 0.94, score: 2 };
+  assert.ok(!isSure([a, { card, named: false, exact: true, art: 0, score: 1.1 }]));
+});

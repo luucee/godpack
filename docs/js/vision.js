@@ -78,12 +78,205 @@ function refine(im, quad, range) {
 const rectQuad = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 const scale = (q, k) => q.map((p) => ({ x: p.x * k, y: p.y * k }));
 
+const side = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+
+// Bordo misurato a tratti: in ogni tratto fa la media della differenza *con segno* tra fuori e dentro.
+// Così il rumore e il testo si annullano, mentre un confine debole ma continuo (argento su grigio) resta.
+const SEG = 9, PER = 5;
+function border(im, ax, ay, bx, by, nx, ny) {
+  let sum = 0, hit = 0;
+  for (let s = 0; s < SEG; s++) {
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < PER; i++) {
+      const t = 0.06 + (0.88 * (s * PER + i)) / (SEG * PER - 1), x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      const x1 = Math.round(x + nx * 1.5), y1 = Math.round(y + ny * 1.5), x2 = Math.round(x - nx * 1.5), y2 = Math.round(y - ny * 1.5);
+      if (x1 < 0 || y1 < 0 || x2 < 0 || y2 < 0 || x1 >= im.w || x2 >= im.w || y1 >= im.h || y2 >= im.h) continue;
+      const p = (y1 * im.w + x1) * 4, q = (y2 * im.w + x2) * 4;
+      r += im.d[p] - im.d[q]; g += im.d[p + 1] - im.d[q + 1]; b += im.d[p + 2] - im.d[q + 2];
+    }
+    const m = Math.max(Math.abs(r), Math.abs(g), Math.abs(b)) / PER;
+    sum += Math.min(m, 60);
+    if (m > 6) hit++;
+  }
+  return { v: sum / SEG, hit: hit / SEG };
+}
+
+// Appena fuori dal bordo vero c'è lo sfondo, e poco più in là ancora lo stesso sfondo.
+// Fuori dalla cornice interna invece c'è il bordo della carta, e poi il colore cambia di nuovo.
+function calm(im, a, b, nx, ny, w) {
+  const strip = (o) => {
+    const out = [];
+    for (let s = 0; s < 6; s++) {
+      let r = 0, g = 0, l = 0, n = 0;
+      for (let i = 0; i < 5; i++) {
+        const t = 0.08 + (0.84 * (s * 5 + i)) / 29, x = Math.round(a.x + (b.x - a.x) * t + nx * o), y = Math.round(a.y + (b.y - a.y) * t + ny * o);
+        if (x < 0 || y < 0 || x >= im.w || y >= im.h) continue;
+        const p = (y * im.w + x) * 4;
+        r += im.d[p]; g += im.d[p + 1]; l += im.d[p + 2]; n++;
+      }
+      out.push(n > 2 ? [r / n, g / n, l / n] : null);
+    }
+    return out;
+  };
+  const near = strip(2.5), far = [strip(w * 0.03), strip(w * 0.045)];
+  let sum = 0, n = 0;
+  near.forEach((c, i) => {
+    if (!c) return;
+    let d = 0;
+    for (const f of far) if (f[i]) d = Math.max(d, ...c.map((v, k) => Math.abs(v - f[i][k])));
+    sum += Math.min(d, 40) / 40; n++;
+  });
+  return n ? 1 - sum / n : 0.5;
+}
+
+// Sceglie i quattro lati insieme: tra i bordi netti vicini a `quad` cerca quelli che formano una carta vera (63 x 88).
+const W = { keep: 10, off: 18, skew: 8, lean: 3, far: 0.7, out: 4, calm: 2.5, edge: 0.3 };
+function fit(im, quad, range, base = side(quad[0], quad[1])) {
+  const step = Math.max(1, range / 10), sides = [], mid = { x: (quad[0].x + quad[2].x) / 2, y: (quad[0].y + quad[2].y) / 2 };
+  for (let s = 0; s < 4; s++) {
+    const a = quad[s], b = quad[(s + 1) % 4], len = side(a, b) || 1;
+    const nx = (b.y - a.y) / len, ny = -(b.x - a.x) / len;
+    const at = (o1, o2) => border(im, a.x + nx * o1, a.y + ny * o1, b.x + nx * o2, b.y + ny * o2, nx, ny).v;
+    const all = [];
+    for (let o1 = -range; o1 <= range; o1 += step) for (let o2 = -range; o2 <= range; o2 += step) {
+      if (Math.abs(o1 - o2) <= range * 1.2) { const v = at(o1, o2); if (v > 4) all.push([v, o1, o2]); }
+    }
+    all.sort((x, y) => y[0] - x[0]);
+    const keep = [];
+    for (const c of all) {
+      if (keep.length === W.keep) break;
+      // Uno solo per distanza dal centro: altrimenti le varianti del bordo più colorato scacciano quello vero.
+      if (!keep.some((k) => Math.abs(k[1] + k[2] - c[1] - c[2]) < step * 2.4)) keep.push(c);
+    }
+    sides.push(keep.map(([v, o1, o2]) => {
+      for (let d = step / 2; d >= 0.3; d /= 2) { // rifinitura fine attorno al candidato
+        let b1 = o1, b2 = o2;
+        for (const p1 of [-d, 0, d]) for (const p2 of [-d, 0, d]) { const w = at(o1 + p1, o2 + p2); if (w > v) { v = w; b1 = o1 + p1; b2 = o2 + p2; } }
+        o1 = b1; o2 = b2;
+      }
+      const p = { x: a.x + nx * o1, y: a.y + ny * o1 }, q = { x: b.x + nx * o2, y: b.y + ny * o2 };
+      return { p, q, v: border(im, p.x, p.y, q.x, q.y, nx, ny).hit + (W.edge * v) / 60 + W.calm * calm(im, p, q, nx, ny, s % 2 ? (len * 63) / 88 : len) };
+    }));
+  }
+  let best = null, top = -Infinity;
+  for (const t of sides[0]) for (const l of sides[3]) {
+    const A = cross(l.p, l.q, t.p, t.q);
+    if (!A) continue;
+    for (const r of sides[1]) {
+      const B = cross(t.p, t.q, r.p, r.q);
+      if (!B) continue;
+      const w1 = side(A, B);
+      for (const b of sides[2]) {
+        const edges = t.v + r.v + b.v + l.v;
+        if (edges + 0.4 * W.out < top) continue;
+        const C = cross(r.p, r.q, b.p, b.q), D = cross(b.p, b.q, l.p, l.q);
+        if (!C || !D) continue;
+        const w2 = side(D, C), h1 = side(B, C), h2 = side(A, D);
+        const v = edges
+          - W.off * Math.abs(Math.log((w1 + w2) / (h1 + h2) / (63 / 88)))
+          - W.skew * (Math.abs(Math.log(w1 / w2)) + Math.abs(Math.log(h1 / h2)))
+          - W.lean * (Math.abs((B.x - A.x) * (D.x - A.x) + (B.y - A.y) * (D.y - A.y)) / (w1 * h2))
+          - W.far * (Math.hypot((A.x + C.x) / 2 - mid.x, (A.y + C.y) / 2 - mid.y) / w1)
+          + W.out * Math.log(w1 / base);
+        if (v > top) { top = v; best = [A, B, C, D]; best.score = v; }
+      }
+    }
+  }
+  return best;
+}
+
 // La carta è già circa dentro la cornice mostrata a schermo.
 export function findNear(src, w, h, rect) {
   const im = small(src, w, h, 640);
   const q = scale(rectQuad(rect.x, rect.y, rect.w, rect.h), im.k);
-  const a = refine(im, q, rect.w * im.k * 0.09);
-  return scale(refine(im, a.quad, rect.w * im.k * 0.015).quad, 1 / im.k);
+  return scale(fit(im, q, rect.w * im.k * 0.1) || q, 1 / im.k);
+}
+
+// Il contorno è già noto (rilevato dal vivo): basta rifinirlo sul fotogramma scattato.
+export function findFrom(src, w, h, quad) {
+  const im = small(src, w, h, 640);
+  const width = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) * im.k;
+  const q = scale(quad, im.k);
+  return scale(fit(im, q, width * 0.06) || q, 1 / im.k);
+}
+
+/* ---- rilevamento dal vivo ----
+   Usa sempre gli stessi canvas: su iPhone crearne uno per fotogramma esaurisce la memoria. */
+function isCard(im, [a, b, c, d], minWidth) {
+  const t = side(a, b), r = side(b, c), u = side(d, c), l = side(a, d);
+  const ratio = (t + u) / (r + l);
+  if (ratio < 0.64 || ratio > 0.79 || Math.min(t, u) < minWidth) return false;
+  if (Math.min(t, u) / Math.max(t, u) < 0.88 || Math.min(l, r) / Math.max(l, r) < 0.88) return false;
+  let least = 1, sum = 0, quiet = 0;
+  for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) {
+    const n = side(p, q), nx = (q.y - p.y) / n, ny = -(q.x - p.x) / n, { hit } = border(im, p.x, p.y, q.x, q.y, nx, ny);
+    least = Math.min(least, hit); sum += hit; quiet += calm(im, p, q, nx, ny, t);
+  }
+  return least >= 0.55 && sum >= 3 && quiet >= 2.5; // intorno a una carta c'è calma, dentro una pagina scritta no
+}
+
+export function liveEye() {
+  const view = makeCanvas(1, 1), g = view.getContext('2d', { willReadFrequently: true });
+  const lens = makeCanvas(320, 150), f = lens.getContext('2d', { willReadFrequently: true });
+  const mini = makeCanvas(27, 48), h = mini.getContext('2d', { willReadFrequently: true });
+  let last = null, ratio = 1, past = null;
+  return {
+    // Restituisce i quattro angoli in pixel del video, oppure null.
+    find(v, w, h, rect) {
+      const k = ratio = 400 / Math.max(w, h);
+      const W = Math.round(w * k), H = Math.round(h * k);
+      if (view.width !== W || view.height !== H) { view.width = W; view.height = H; last = null; }
+      g.drawImage(v, 0, 0, W, H);
+      const im = { w: W, h: H, d: g.getImageData(0, 0, W, H).data }, rw = rect.w * k;
+      const at = (f) => rectQuad(rect.x * k + (rw * (1 - f)) / 2, rect.y * k + (rect.h * k * (1 - f)) / 2, rw * f, rect.h * k * f);
+      // Oltre a seguire il contorno di prima riparte sempre anche dalla cornice: non resta agganciato a un riquadro interno.
+      let best = null;
+      for (const [z, [q, range]] of [[last, rw * 0.05], [at(1), rw * 0.12], [at(0.82), rw * 0.12]].entries()) {
+        if (!q || (best && z === 2)) continue; // la terza prova serve solo se le altre non trovano nulla
+        const r = fit(im, q, range, rw);
+        if (r && isCard(im, r, rw * 0.6) && (!best || r.score > best.score + 0.3)) best = r;
+      }
+      last = best;
+      return last && scale(last, 1 / k);
+    },
+    // Quanto è cambiata l'immagine dall'ultimo fotogramma (0 = identica): dice se la carta è ferma meglio del contorno.
+    motion() {
+      h.imageSmoothingQuality = 'medium';
+      h.drawImage(view, 0, 0, 27, 48);
+      const d = h.getImageData(0, 0, 27, 48).data;
+      let sum = 0;
+      if (past) for (let i = 0; i < d.length; i += 4) sum += Math.abs(d[i] - past[i]) + Math.abs(d[i + 1] - past[i + 1]) + Math.abs(d[i + 2] - past[i + 2]);
+      const out = past ? sum / (27 * 48 * 3) : 255;
+      past = d;
+      return out;
+    },
+    // Nitidezza sui pixel nativi di titolo e numero, resa indipendente dal contrasto.
+    focus(v, q) {
+      const w = side(q[0], q[1]), h = side(q[0], q[3]);
+      const at = (fx, fy) => ({ x: q[0].x + (q[1].x - q[0].x) * fx + (q[3].x - q[0].x) * fy, y: q[0].y + (q[1].y - q[0].y) * fx + (q[3].y - q[0].y) * fy });
+      const n = at(0.18, 0.035), b = at(0.08, 0.9);
+      const cw = Math.min(320, w * 0.6), ch = Math.min(75, h * 0.07);
+      f.drawImage(v, n.x, n.y, cw, ch, 0, 0, cw, ch);
+      f.drawImage(v, b.x, b.y, cw, ch, 0, 75, cw, ch);
+      let total = 0;
+      for (const y0 of [0, 75]) {
+        const cW = Math.floor(cw), cH = Math.floor(ch), d = f.getImageData(0, y0, cW, cH).data;
+        let lap = 0, sum = 0, sq = 0, c = 0;
+        for (let y = 1; y < cH - 1; y++) for (let x = 1; x < cW - 1; x++) {
+          const p = (y * cW + x) * 4 + 1, z = d[p];
+          lap += Math.abs(4 * z - d[p - 4] - d[p + 4] - d[p - cW * 4] - d[p + cW * 4]);
+          sum += z; sq += z * z; c++;
+        }
+        total += lap / c / (Math.sqrt(Math.max(0, sq / c - (sum / c) ** 2)) + 10);
+      }
+      return total;
+    },
+    print(q) { // impronta della carta inquadrata, per capire quando è stata cambiata
+      const xs = q.map((p) => p.x * ratio), ys = q.map((p) => p.y * ratio), x = Math.min(...xs), y = Math.min(...ys);
+      return signature(view, [x, y, Math.max(...xs) - x, Math.max(...ys) - y]);
+    },
+    close() { view.width = lens.width = mini.width = 0; },
+  };
 }
 
 // Foto dalla libreria: prova più dimensioni e tieni il rettangolo dai bordi più netti.
@@ -182,28 +375,17 @@ export function textCrop(card, [fx, fy, fw, fh], zoom, invert = false) {
   return c;
 }
 
-export function sharpness(src, w, h, r) {
-  const c = makeCanvas(240, 335);
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, 240, 335);
-  const d = g.getImageData(0, 0, 240, 335).data;
-  let s = 0;
-  for (let y = 1; y < 334; y += 2) for (let x = 1; x < 239; x += 2) {
-    const p = (y * 240 + x) * 4 + 1;
-    s += Math.abs(4 * d[p] - d[p - 4] - d[p + 4] - d[p - 960] - d[p + 960]);
-  }
-  return s;
-}
-
 // Impronta visiva: colori medi su griglia 12x16, normalizzati.
-export function signature(src) {
+export function signature(src, r) {
   const c = makeCanvas(12, 16);
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
   const mid = makeCanvas(96, 128);
-  mid.getContext('2d').drawImage(src, 0, 0, 96, 128);
+  if (r) mid.getContext('2d').drawImage(src, ...r, 0, 0, 96, 128);
+  else mid.getContext('2d').drawImage(src, 0, 0, 96, 128);
   g.drawImage(mid, 0, 0, 12, 16);
   const d = g.getImageData(0, 0, 12, 16).data;
+  c.width = mid.width = 0;
   const v = [];
   for (let ch = 0; ch < 3; ch++) {
     let m = 0;
@@ -215,3 +397,28 @@ export function signature(src) {
   return v.map((x) => x / n);
 }
 export const similarity = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+
+// Foto da tenere: livelli prudenti (niente colori inventati) e un filo di nitidezza.
+export function enhance(card) {
+  const g = card.getContext('2d', { willReadFrequently: true });
+  const im = g.getImageData(0, 0, CARD_W, CARD_H), D = im.data, hist = new Uint32Array(256);
+  let n = 0;
+  for (let i = 0; i < D.length; i += 28) { hist[(D[i] * 77 + D[i + 1] * 151 + D[i + 2] * 28) >> 8]++; n++; }
+  let lo = 0, hi = 255;
+  for (let s = 0; lo < 255 && (s += hist[lo]) < n * 0.005;) lo++;
+  for (let s = 0; hi > 0 && (s += hist[hi]) < n * 0.01;) hi--;
+  lo = Math.min(lo, 40);
+  const gain = Math.min(1.45, Math.max(1, 248 / Math.max(60, hi - lo)));
+  const lut = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) lut[i] = (i - lo) * gain + 2;
+  const W4 = CARD_W * 4, src = new Uint8ClampedArray(D);
+  for (let y = 1; y < CARD_H - 1; y++) {
+    for (let p = y * W4 + 4, e = p + W4 - 8; p < e; p++) {
+      if ((p & 3) === 3) continue;
+      const c = src[p], v = c + (4 * c - src[p - 4] - src[p + 4] - src[p - W4] - src[p + W4]) * 0.22;
+      D[p] = lut[v < 0 ? 0 : v > 255 ? 255 : v | 0];
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return card;
+}

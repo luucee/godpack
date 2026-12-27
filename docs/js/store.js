@@ -3,24 +3,26 @@ let db;
 const wrap = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 export async function open() {
-  const r = indexedDB.open('godpack', 1);
+  const r = indexedDB.open('godpack', 2);
   r.onupgradeneeded = () => {
-    r.result.createObjectStore('items', { keyPath: 'id' });
-    r.result.createObjectStore('prices', { keyPath: 'cm' });
-    r.result.createObjectStore('days', { keyPath: 'd' });
-    r.result.createObjectStore('wish', { keyPath: 'cid' });
+    // Aggiunge solo ciò che manca: chi ha già una collezione la ritrova intatta.
+    const keys = { items: 'id', prices: 'cm', days: 'd', wish: 'cid', photos: 'id', scans: 'id' };
+    for (const [n, keyPath] of Object.entries(keys)) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath });
   };
   db = await wrap(r);
+  db.onversionchange = () => db.close();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 const st = (name, mode) => db.transaction(name, mode).objectStore(name);
 export const all = (name) => wrap(st(name, 'readonly').getAll());
+export const get = (name, k) => wrap(st(name, 'readonly').get(k));
+export const keys = (name) => wrap(st(name, 'readonly').getAllKeys());
 export const put = (name, v) => wrap(st(name, 'readwrite').put(v));
 export const del = (name, k) => wrap(st(name, 'readwrite').delete(k));
 
 // Ripristino atomico: se un dato non è valido la collezione attuale resta intatta.
 export function replaceAll(data) {
-  const names = ['items', 'prices', 'days', 'wish'];
+  const names = ['items', 'prices', 'days', 'wish', 'scans'];
   return new Promise((ok, no) => {
     const t = db.transaction(names, 'readwrite');
     t.oncomplete = () => ok();
