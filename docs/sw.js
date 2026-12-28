@@ -1,4 +1,4 @@
-const V = 'godpack-1.10.0', IMG = 'godpack-img';
+const V = 'godpack-1.10.1', IMG = 'godpack-img';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'data/art.bin', 'data/extra.json', 'data/pokedex.json', 'data/classi.json', 'icons/icon-180.png',
   ...['app', 'art', 'catalog', 'chart', 'classi', 'dati', 'dettagli', 'github', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'pile', 'prices', 'recog', 'scan', 'scheda', 'sound', 'spread', 'store', 'sync', 'testo', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
 
