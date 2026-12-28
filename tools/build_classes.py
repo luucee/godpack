@@ -2,7 +2,8 @@
 Meccaniche e nomi vengono da cards-database di TCGdex (MIT); stampe cromatiche, alternative, arcobaleno e Teracristal
 da Bulbapedia (CC BY-NC-SA 2.5), di cui si usano solo i fatti: quali numeri appartengono a quale classe.
 
-Uso: python3 -I tools/build_classes.py <cartella cards-database> <cartella per le pagine scaricate>
+Uso: python3 -I tools/build_classes.py <cartella cards-database> <cartella per le pagine scaricate> [senza-rete]
+Con senza-rete usa solo i dati di TCGdex: è il modo dell'aggiornamento automatico, che conserva le classi già note.
 """
 import collections
 import json
@@ -15,10 +16,11 @@ import urllib.request
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
-from tsdata import parse  # noqa: E402
+from tsdata import card, parse  # noqa: E402
 
 root, cache = pathlib.Path(sys.argv[1]) / 'data', pathlib.Path(sys.argv[2])
 cache.mkdir(exist_ok=True)
+offline = sys.argv[3:] == ['senza-rete']
 data = here.parent / 'docs' / 'data'
 cat = json.loads((data / 'catalog.json').read_text('utf-8'))
 page_of = dict(r.split('=', 1) for r in (here / 'pagine_espansioni.txt').read_text('utf-8').splitlines() if '=' in r and r[0] != '#')
@@ -31,6 +33,8 @@ def api(**k):
 
 
 def saved(name, make):
+    if offline:
+        return {}
     f = cache / name
     if not f.exists():
         f.write_text(json.dumps(make(), ensure_ascii=False), 'utf-8')
@@ -71,7 +75,7 @@ for f in root.glob('*/*.ts'):
 cards = {}
 for s in cat['sets']:
     for i, k in enumerate(s['cards']):
-        t = parse((files[s['id']] / f'{k[0]}.ts').read_text('utf-8'))
+        t = card(files[s['id']] / f'{k[0]}.ts') if s['id'] in files else {}
         cards[f"{s['id']}-{k[0]}"] = dict(set=s['id'], i=i, num=k[0], it=k[1], en=(t.get('name') or {}).get('en') or k[1], rar=cat['rarities'][k[2]], serie=s['serie'], total=s['total'], cat=t.get('category'),
                                           stage=t.get('stage') or '', suffix=t.get('suffix') or '', trainer=t.get('trainerType') or '', energy=t.get('energyType') or '', dex=[d for d in t.get('dexId') or [] if isinstance(d, int)],
                                           fx=[e for _, e in cat['variants'][k[4]]])

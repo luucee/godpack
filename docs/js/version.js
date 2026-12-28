@@ -1,5 +1,5 @@
 // Va cambiata insieme al nome della cache in sw.js (lo controlla test/version.test.mjs).
-export const VERSION = '1.9.1', DATE = '28 dicembre 2026';
+export const VERSION = '1.10.0', DATE = '28 dicembre 2026';
 // Versione pubblicata adesso, letta senza passare da nessuna copia salvata.
 export async function newest() {
   const r = await fetch(new URL('version.js?fresh', import.meta.url), { cache: 'no-store' });

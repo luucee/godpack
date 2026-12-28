@@ -79,7 +79,13 @@ npm start   # http://localhost:8080
 npm test
 ```
 
-Aggiornare il catalogo quando esce un set nuovo:
+### Catalogo automatico
+
+`.github/workflows/catalogo.yml` controlla TCGdex il martedì e il venerdì. Se ci sono carte nuove, nomi italiani o immagini in più, `tools/aggiorna.py` aggiorna catalogo, impronte, colori, illustratori e classi, alza la versione, esegue i test e pubblica; le sole correzioni escono una volta al mese. Le carte tolte da TCGdex restano nel catalogo. Se qualcosa non torna non pubblica nulla e GitHub avvisa per email. Si avvia anche a mano da *Actions › Catalogo › Run workflow*.
+
+Restano a mano: i testi dell'enciclopedia sulle espansioni nuove, i titoli giapponesi e le classi ricavate da Bulbapedia (cromatiche fuori dalle rarità dedicate, Teracristal). Le ristampe con il numero dell'originale vanno aggiunte a `REPRINT_SETS` in `tools/build_catalog.py`.
+
+Per rifare tutto da zero:
 
 ```bash
 git clone --depth 1 https://github.com/tcgdex/cards-database.git /tmp/cards-database

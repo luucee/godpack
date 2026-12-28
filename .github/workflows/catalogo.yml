@@ -1,0 +1,54 @@
+# Tiene aggiornato il catalogo delle carte: vedi «Catalogo automatico» nel README.
+name: Catalogo
+on:
+  schedule:
+    - cron: '17 4 * * 2,5'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/catalogo.yml, tools/aggiorna.py]
+permissions:
+  contents: write
+  pages: write
+concurrency: catalogo
+jobs:
+  aggiorna:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dati di TCGdex
+        run: git clone -q --depth 1 -c core.symlinks=false https://github.com/tcgdex/cards-database.git "$RUNNER_TEMP/tcgdex"
+      - name: Aggiorna i dati
+        id: dati
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q --only-binary :all: numpy==2.5.3 pillow==13.0.0
+          "$RUNNER_TEMP/py/bin/python" -I tools/aggiorna.py "$RUNNER_TEMP/tcgdex"
+      - name: Test
+        if: steps.dati.outputs.pubblica == 'si'
+        run: npm test
+      - name: Pubblica
+        if: steps.dati.outputs.pubblica == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITOLO: ${{ steps.dati.outputs.titolo }}
+          VERSIONE: ${{ steps.dati.outputs.versione }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs README.md
+          git commit -qm "$TITOLO"
+          gh auth setup-git
+          git push origin HEAD:main
+          echo "$TITOLO" >> "$GITHUB_STEP_SUMMARY"
+          # I push fatti da un automatismo possono non far ripartire il sito: lo si chiede in modo esplicito.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
+          for _ in $(seq 60); do
+            sleep 10
+            if curl -fsS "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/js/version.js?$RANDOM" | grep -qF "'$VERSIONE'"; then echo "Online la $VERSIONE"; exit 0; fi
+          done
+          echo "La $VERSIONE non risulta online dopo dieci minuti" >&2
+          exit 1

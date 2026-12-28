@@ -125,7 +125,7 @@ function setList() {
   const series = new Map();
   for (const s of cat.sets) { const n = ownedIn(s.cards); (series.get(s.serieName) || series.set(s.serieName, []).get(s.serieName)).push({ s, n }); }
   const only = ui.onlyMine !== false;
-  view.innerHTML = `<section><h1>Espansioni</h1><div class="filters"><span class="seg"><button data-o="1" aria-pressed="${only}">Con carte tue</button><button data-o="" aria-pressed="${!only}">Tutte</button></span></div>
+  view.innerHTML = `<section><h1>Espansioni</h1><p class="mute">${cat.info.made ? `Catalogo aggiornato il ${cat.info.made}. ` : ''}Ultima uscita: <a href="${href('espansione', cat.info.last.id)}">${esc(cat.info.last.name)}</a></p><div class="filters"><span class="seg"><button data-o="1" aria-pressed="${only}">Con carte tue</button><button data-o="" aria-pressed="${!only}">Tutte</button></span></div>
     ${[...series].map(([name, l]) => { const k = only ? l.filter((x) => x.n) : l; return k.length ? `<h2>${esc(name)} <a href="${href('serie', k[0].s.serie)}">La serie</a></h2><div class="sets">${k.map(({ s, n }) => `<a class="set ${n ? '' : 'miss'}" href="${href('espansione', s.id)}">${setMark(s)}<b>${esc(s.name)}</b><small>${s.date.slice(0, 4)} · ${n} di ${s.cards.length}</small>${bar(n, s.cards.length)}</a>`).join('')}</div>` : ''; }).join('') || '<p class="mute">Ancora nessuna.</p>'}</section>`;
   view.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { ui.onlyMine = !!b.dataset.o; setList(); }; });
 }

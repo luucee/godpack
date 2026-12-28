@@ -31,6 +31,14 @@ def _unq(s):
     return re.sub(r'\\(.)', lambda m: ESC.get(m[1], m[1]), s, flags=re.S)
 
 
+def card(path):
+    """Una carta, o un oggetto vuoto se TCGdex l'ha tolta o il file non si legge."""
+    try:
+        return parse(path.read_text('utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
 def parse(src):
     """Restituisce l'oggetto letterale di `const x: Tipo = {...}`."""
     m = re.search(r'const\s+\w+\s*(?::\s*\w+)?\s*=\s*(?=\{)', src)

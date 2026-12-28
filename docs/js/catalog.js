@@ -25,11 +25,13 @@ export function variantLabel(key) {
 export const sets = [];
 export const cards = [];
 export const byId = new Map();
+export const info = {}; // made: giorno dell'ultimo aggiornamento del catalogo; last: espansione più recente già uscita
 
 export async function load() {
   const res = await fetch(new URL('../data/catalog.json', import.meta.url));
   if (!res.ok) throw new Error('catalogo non disponibile');
   const raw = await res.json();
+  info.made = raw.made ? new Date(`${raw.made}T12:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   for (const s of raw.sets) {
     const set = { ...s, cards: [] };
     for (const [num, name, r, hp, v, ids, it] of s.cards) {
@@ -44,6 +46,8 @@ export async function load() {
     }
     sets.push(set);
   }
+  const day = new Date().toISOString().slice(0, 10);
+  info.last = sets.find((s) => s.date <= day);
   // Collezione Classica 30° e Gran Festa: stesso numero dell'originale, quindi il numero non distingue.
   for (const [id, originals] of Object.entries(raw.twins)) {
     const re = byId.get(id);

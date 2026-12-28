@@ -13,7 +13,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image
 
-cat, thumbs, out = json.load(open(sys.argv[1], encoding='utf-8')), pathlib.Path(sys.argv[2]), sys.argv[3]
+thumbs = pathlib.Path()
 
 
 def lab(c):
@@ -23,11 +23,18 @@ def lab(c):
     return np.cbrt(m) @ np.array([[.2105, 1.9780, .0259], [.7936, -2.4286, .7828], [-.0041, .4506, -.8087]])  # OKLab
 
 
-def palette(cid):
+def start(folder):
+    global thumbs
+    thumbs = pathlib.Path(folder)
+
+
+def of_card(cid):
     p = thumbs / f'{cid}.webp'
-    if not p.exists() or p.stat().st_size < 1500:
-        return bytes(16)
-    im = Image.open(p).convert('RGB')
+    return palette(Image.open(p)) if p.exists() and p.stat().st_size >= 1500 else bytes(16)
+
+
+def palette(im):
+    im = im.convert('RGB')
     w, h = im.size
     im = im.crop((int(w * .1), int(h * .13), int(w * .9), int(h * .47))).resize((40, 26), Image.BOX)  # dentro il riquadro dell'illustrazione
     rgb = np.asarray(im, float).reshape(-1, 3)
@@ -51,8 +58,9 @@ def palette(cid):
 
 
 if __name__ == '__main__':
+    cat, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[3]
     ids = [f"{s['id']}-{c[0]}" for s in cat['sets'] for c in s['cards']]
-    with ProcessPoolExecutor() as ex:
-        b = b''.join(ex.map(palette, ids, chunksize=200))
+    with ProcessPoolExecutor(initializer=start, initargs=(sys.argv[2],)) as ex:
+        b = b''.join(ex.map(of_card, ids, chunksize=200))
     open(out, 'wb').write(b)
     print(len(ids), 'carte,', sum(not any(b[i:i + 16]) for i in range(0, len(b), 16)), 'senza colori,', len(b), 'byte')

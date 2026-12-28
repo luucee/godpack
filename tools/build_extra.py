@@ -7,7 +7,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from tsdata import parse  # noqa: E402
+from tsdata import card, parse  # noqa: E402
 
 data = pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'data'
 want = {s['id']: [c[0] for c in s['cards']] for s in json.loads((data / 'catalog.json').read_text('utf-8'))['sets']}
@@ -19,7 +19,7 @@ for set_file in root.glob('*/*.ts'):
         continue
     rows = []
     for num in want[sid]:
-        c = parse((set_file.with_suffix('') / f'{num}.ts').read_text('utf-8'))
+        c = card(set_file.with_suffix('') / f'{num}.ts')
         who = (c.get('illustrator') or '').strip()
         if who and who not in at:
             at[who] = len(names)
@@ -28,7 +28,8 @@ for set_file in root.glob('*/*.ts'):
         i = at[who] if who else -1
         rows.append([i, *dex] if dex else i)
     sets[sid] = rows
-assert sets.keys() == want.keys(), want.keys() - sets.keys()
+for sid in want.keys() - sets.keys():  # espansione tolta da TCGdex
+    sets[sid] = [-1] * len(want[sid])
 out = data / 'extra.json'
 out.write_text(json.dumps({'names': names, 'sets': sets}, ensure_ascii=False, separators=(',', ':')), 'utf-8')
 flat = [r for s in sets.values() for r in s]
