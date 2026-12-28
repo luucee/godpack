@@ -84,3 +84,21 @@ form{margin:26px 0}form label{display:block;font-weight:600;margin-bottom:16px}f
 @media (max-width:1100px){#bar{flex-wrap:wrap;gap:6px 18px;padding:10px 20px}.find{order:5;flex-basis:100%;max-width:none}#who{margin-left:auto}main{padding:26px 20px 60px}.mon{grid-template-columns:200px minmax(0,1fr)}.mon .art{width:200px;height:200px}.mon .stats{grid-column:1/-1}.card{gap:32px}#hits{top:120px;right:20px}}
 @media (max-width:760px){h1{font-size:34px}.lead,.sethead,.card,.cols.two,.mon{grid-template-columns:minmax(0,1fr);gap:26px}.lead h1{font-size:48px}#nav{order:4;overflow-x:auto;flex:1 1 100%}.wall{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:18px 12px}.stage{padding:16px 30px 26px}.cols{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* enciclopedia */
+.prose{max-width:68ch}.prose>p:not(.big):not(.src){margin-top:14px}.prose>p:first-child,.artist p:first-child{margin:0 0 6px}.lede{font-size:18px;line-height:1.55;margin:14px 0;max-width:64ch;text-wrap:pretty}
+.src{font-size:14px;color:var(--mute);margin-top:14px}.have{color:var(--up);font-weight:600;display:inline!important}
+.strip{display:flex;height:46px;border-radius:10px;overflow:hidden;margin:14px 0}.strip i{display:block;min-width:4px}
+.doors{margin-top:20px}.more{display:block;margin:30px auto 0}.few .wall{grid-template-columns:repeat(auto-fill,minmax(250px,300px))}
+.pairs{margin-top:18px;white-space:normal}
+.eras,.path{list-style:none;padding:0}.eras{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:0 40px}.eras a{display:grid;grid-template-columns:92px 1fr;gap:0 14px;color:inherit;padding:12px 0;border-top:1px solid var(--line)}.eras a:hover{text-decoration:none}.eras a:hover b{text-decoration:underline}.eras span{color:var(--mute);font-variant-numeric:tabular-nums}.eras small{grid-column:2}
+.path li{display:grid;grid-template-columns:190px minmax(0,68ch);gap:32px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}.path .logo-set{height:56px;margin:0}.path p{margin-top:2px}
+.artist{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.trio .pic{box-shadow:var(--shadow)}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.tags a{background:var(--soft);border-radius:8px;padding:3px 11px;font-size:15px;font-weight:600}
+.hist{display:flex;align-items:flex-end;gap:2px;height:130px;border-bottom:1px solid var(--line)}.hist span{flex:1;height:100%;display:flex;align-items:flex-end}.hist i{display:block;width:100%;background:var(--blue);border-radius:4px 4px 0 0}.hist span:hover{background:var(--soft)}.axis{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.scenes{display:flex;flex-wrap:wrap;gap:44px 48px;align-items:flex-start}.scene{min-width:0;max-width:100%}.scene figcaption{margin-top:12px;max-width:60ch}.scene.unita figcaption{max-width:calc(var(--n,3)*130px)}
+.joined{display:flex;flex-direction:column;gap:3px;max-width:100%;overflow-x:auto;padding:2px}.joined>div{display:flex;gap:3px;justify-content:center}.joined>div>*{flex:0 0 min(130px,calc((100vw - 56px)/var(--w)));color:inherit}.joined .now .pic{outline:3px solid var(--blue);outline-offset:-1px}.joined .miss .pic{opacity:.5}
+.joined:hover .miss .pic{filter:none;opacity:1}
+.tale{display:flex;flex-wrap:wrap;gap:18px}.tale .tile{width:158px}.tale .miss .pic{filter:none;opacity:1}.hole .pic,.ghost .pic{border:2px dashed var(--line);background:none}
+.also{margin-bottom:44px}.yr{display:inline!important;color:var(--ink)}
+.cols .lede{font-size:16px}.lede+.mute{margin-bottom:12px}
+@media (max-width:760px){.arts{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}.fan{height:112px}.fan .pic{width:80px}.fan .pic+.pic{margin-left:-46px}.artist{grid-template-columns:minmax(0,1fr);gap:26px}.path li{grid-template-columns:minmax(0,1fr);gap:8px}.tale .tile{width:calc(50% - 9px)}.eras{grid-template-columns:minmax(0,1fr)}}

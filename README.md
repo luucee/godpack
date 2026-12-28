@@ -35,6 +35,8 @@ I token restano nel telefono e nel browser e vengono inviati solo a GitHub. Un r
 
 La storia delle espansioni è ricavata dal catalogo (date, carte segrete, prime apparizioni, illustratori). Descrizioni e disegni ufficiali dei Pokémon arrivano da PokeAPI.
 
+Il sito è anche un'enciclopedia: schede di 61 illustratori con carriera e colori, stanze d'arte (Van Gogh, ukiyo-e, argilla, uncinetto…), carte che unite formano un solo quadro, racconti che proseguono da una carta all'altra, serie ed espansioni. I testi sono scritti per Godpack a partire da Bulbapedia, citata in ogni pagina. Tavolozze, «Stessi colori» e percorsi per colore sono invece calcolati dalle immagini: sono accostamenti del sito, non classificazioni ufficiali.
+
 ## Limiti
 
 Del catalogo TCGdex (21.437 carte):
@@ -88,6 +90,15 @@ python3 -I tools/build_art.py docs/data/catalog.json <cartella-miniature> docs/d
 **Aggiornamenti**: il numero in alto nella Collezione, o *Altro › Controlla aggiornamenti*, installa subito l'ultima versione.
 
 Dopo ogni modifica alza la versione in `docs/js/version.js` e in `docs/sw.js`: `npm test` controlla che coincidano.
+
+### Dati dell'enciclopedia
+
+```bash
+python3 -I tools/build_museum.py docs/data docs/data/museo.json
+python3 -I tools/build_colors.py docs/data/catalog.json <cartella delle miniature> docs/data/colori.bin
+```
+
+I testi stanno in `docs/pc/arte.js`, `docs/pc/espansioni.js` e `tools/storie.txt`. Dopo aver aggiornato il catalogo vanno rigenerati entrambi i file: `colori.bin` segue l'ordine delle carte.
 
 ## Licenze
 
