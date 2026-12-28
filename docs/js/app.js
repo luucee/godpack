@@ -15,7 +15,7 @@ import * as dati from './dati.js';
 import * as scheda from './scheda.js';
 import { parseRepo, newRepoUrl, newTokenUrl } from './github.js';
 import { icon } from './icons.js';
-import { VERSION, DATE } from './version.js';
+import { VERSION, DATE, newest } from './version.js';
 import { small } from './vision.js';
 import { lineChart } from './chart.js';
 import { norm } from './match.js';
@@ -1243,7 +1243,6 @@ async function watchUpdates() {
   });
   try { const r = await navigator.serviceWorker.register('sw.js'); r.update().catch(() => {}); } catch (e) { /* offline: resta la versione salvata */ }
 }
-const newest = async () => { const m = /VERSION = '([\d.]+)'/.exec(await (await fetch('js/version.js?fresh', { cache: 'no-store' })).text()); return m ? m[1] : VERSION; };
 async function checkUpdate() { // silenzioso, quando apri Altro
   const e = view.querySelector('#fresh');
   if (!navigator.onLine) { e.textContent = 'Sei offline.'; return; }

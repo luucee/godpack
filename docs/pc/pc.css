@@ -102,3 +102,10 @@ form{margin:26px 0}form label{display:block;font-weight:600;margin-bottom:16px}f
 .also{margin-bottom:44px}.yr{display:inline!important;color:var(--ink)}
 .cols .lede{font-size:16px}.lede+.mute{margin-bottom:12px}
 @media (max-width:760px){.arts{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}.fan{height:112px}.fan .pic{width:80px}.fan .pic+.pic{margin-left:-46px}.artist{grid-template-columns:minmax(0,1fr);gap:26px}.path li{grid-template-columns:minmax(0,1fr);gap:8px}.tale .tile{width:calc(50% - 9px)}.eras{grid-template-columns:minmax(0,1fr)}}
+#ver{display:flex;align-items:center;gap:8px;flex:none;min-height:40px;padding:4px 10px;border:0;border-left:1px solid rgba(255,255,255,.18);background:none;color:inherit;font:inherit;text-align:left;line-height:1.25;cursor:pointer}
+#ver b,#ver small{display:block;white-space:nowrap}#ver b{font-size:15px}#ver small{color:#b4c0da}#ver .i{width:18px;height:18px;flex:none}#ver:hover small{color:#fff}
+#ver.new{background:#ffe28a;color:#241a00;border:0;border-radius:10px}#ver.new small,#ver.new:hover small{color:inherit}
+#ver.spin .i{animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#ver.spin .i{animation:none}}
+.find[hidden]~#ver{margin-left:auto}#who:empty{display:none}
+@media (max-width:760px){#bar{column-gap:8px}#ver{border:0;padding:4px 0;gap:4px}#ver small,#who small{font-size:13px}#ver.new{padding:4px 10px}#who{min-width:0}}

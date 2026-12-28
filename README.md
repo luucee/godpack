@@ -31,7 +31,7 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 
 ## Dal computer
 
-Lo stesso indirizzo, aperto da un computer, mostra il sito di consultazione: valore nel tempo, carte in griglia o tabella, espansioni con le mancanti e la loro storia, Pokédex, illustratori e una scheda per ogni carta. È in sola lettura.
+Lo stesso indirizzo, aperto da un computer, mostra il sito di consultazione: valore nel tempo, carte in griglia o tabella, espansioni con le mancanti e la loro storia, Pokédex, illustratori e una scheda per ogni carta. È in sola lettura. In alto a destra c'è la versione: dice da sola se è l'ultima e, quando ne esce una nuova, diventa «Aggiorna».
 
 1. Sull'iPhone: *Altro › Consulta dal PC › Collega un repository*. Serve un repository GitHub, meglio **privato**, e un token che possa scriverci (Contents: *Read and write*). Da lì in poi l'app invia da sola le novità quando la apri o aggiungi carte.
 2. Sul computer: scrivi lo stesso repository e, se è privato, un token di sola lettura. Puoi configurarne più di uno.

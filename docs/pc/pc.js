@@ -5,7 +5,7 @@ import * as gh from '../js/github.js';
 import { icon } from '../js/icons.js';
 import { lineChart } from '../js/chart.js';
 import { norm } from '../js/match.js';
-import { VERSION } from '../js/version.js';
+import { VERSION, DATE, newest } from '../js/version.js';
 import * as cl from '../js/classi.js';
 import * as dati from '../js/dati.js';
 import { artist, dex, artistCards, dexCards } from '../js/dati.js';
@@ -257,7 +257,7 @@ const PARENT = { carta: 'carte', espansione: 'espansioni', classe: 'classi', pok
 function top(page = '') {
   $('#nav').innerHTML = open ? NAV.map(([k, t]) => `<a href="#/${k}" ${k === (PARENT[page] || page) ? 'aria-current="page"' : ''}>${t}</a>`).join('') : '';
   $('.find').hidden = !open;
-  $('#who').innerHTML = open ? `<b>${esc(open.cfg.name || open.cfg.repo.split('/')[1])}</b><small>aggiornata ${dateOf(open.data.saved)}</small>` : `<small>v${VERSION}</small>`;
+  $('#who').innerHTML = open ? `<b>${esc(open.cfg.name || open.cfg.repo.split('/')[1])}</b><small>aggiornata ${dateOf(open.data.saved)}</small>` : '';
 }
 function route() {
   const [page = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch (e) { return ''; } });
@@ -286,6 +286,38 @@ hits.onclick = (e) => { if (e.target.closest('a')) { hits.hidden = true; q.value
 q.onkeydown = (e) => { if (e.key === 'Enter' && $('a', hits) && !hits.hidden) { $('a', hits).click(); } };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hits.hidden = true; if (e.key === '/' && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
 document.addEventListener('click', (e) => { if (!e.target.closest('#hits,.find')) hits.hidden = true; });
+
+/* ---------- versione del sito ---------- */
+const ver = $('#ver');
+let next = '', seen = 0; // next: versione più recente già pubblicata; seen: ultimo controllo
+const paintVer = (t, cls = '') => { ver.className = cls; ver.innerHTML = `<span><b>${next ? 'Aggiorna' : `v${VERSION}`}</b><small>${t}</small></span>${icon('refresh')}`; ver.title = next ? `Hai la ${VERSION}, è uscita la ${next}` : `Versione del ${DATE}. Clicca per controllare di nuovo`; };
+async function checkVer() {
+  if (ver.disabled) return;
+  ver.disabled = true; seen = Date.now(); paintVer('controllo…', 'spin');
+  try { const v = await newest(); next = v === VERSION ? '' : v; paintVer(next ? `alla ${esc(next)}` : 'è l’ultima', next ? 'new' : ''); } catch (e) { next = ''; paintVer('non verificata'); }
+  ver.disabled = false;
+}
+// Riscarica i file del sito e riapre la stessa pagina. Collezioni e token non si toccano.
+async function update() {
+  ver.disabled = true; paintVer('scarico…', 'new spin');
+  const files = [...new Set([location.href.split(/[?#]/)[0], ...performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(location.origin) && !u.includes('?'))])];
+  try {
+    // Se qui è stata aperta anche l'app, i file arrivano dalla sua copia salvata: prima si aggiorna quella.
+    const root = new URL('../', location.href).href, sw = 'serviceWorker' in navigator && (await navigator.serviceWorker.getRegistrations()).find((r) => r.scope === root);
+    if (sw) {
+      await sw.update().catch(() => {});
+      const ready = async () => sw.active && !sw.installing && !sw.waiting && sw.active.state === 'activated' && await caches.has(`godpack-${next}`);
+      for (let n = 0; n < 50 && !await ready(); n++) await new Promise((ok) => setTimeout(ok, 500));
+      if (await ready()) { const c = await caches.open(`godpack-${next}`); for (const u of files) if (u.startsWith(`${root}pc/`)) await c.delete(u); } else { await sw.unregister(); for (const k of await caches.keys()) if (/^godpack-\d/.test(k)) await caches.delete(k); }
+    }
+    const got = await Promise.all(files.map((u) => fetch(u, { cache: 'reload' })));
+    if (got.some((r) => r.status >= 500)) throw new Error('sito non raggiungibile');
+    location.reload();
+  } catch (e) { paintVer('riprova', 'new'); ver.disabled = false; }
+}
+ver.onclick = () => (next ? update() : checkVer());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !next && Date.now() - seen > 6e5) checkVer(); });
+checkVer();
 
 (async () => {
   try { await cat.load(); await loadExtra(); } catch (e) { view.innerHTML = '<p class="wait">Non riesco a caricare il catalogo. Controlla la connessione e ricarica la pagina.</p>'; return; }

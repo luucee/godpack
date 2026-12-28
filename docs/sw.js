@@ -1,4 +1,4 @@
-const V = 'godpack-1.9.0', IMG = 'godpack-img';
+const V = 'godpack-1.9.1', IMG = 'godpack-img';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/catalog.json', 'data/art.bin', 'data/extra.json', 'data/pokedex.json', 'data/classi.json', 'icons/icon-180.png',
   ...['app', 'art', 'catalog', 'chart', 'classi', 'dati', 'dettagli', 'github', 'icons', 'inbox', 'match', 'multi', 'ocr', 'photos', 'pile', 'prices', 'recog', 'scan', 'scheda', 'sound', 'spread', 'store', 'sync', 'testo', 'trust', 'version', 'vision'].map((f) => `js/${f}.js`), 'vendor/tesseract.esm.min.js'];
 
@@ -16,7 +16,8 @@ async function cacheFirst(req, name, max) {
   const c = await caches.open(name);
   const hit = await c.match(req);
   if (hit) return hit;
-  const res = await fetch(req);
+  // I file del sito si salvano per tutta la durata della versione: mai da una copia del browser rimasta indietro.
+  const res = await fetch(max ? req : new Request(req.url, { cache: 'no-cache' }));
   if (res.ok) {
     await c.put(req, res.clone()).catch(() => {});
     if (max) { const ks = await c.keys(); if (ks.length > max) await Promise.all(ks.slice(0, ks.length - max).map((k) => c.delete(k))); }
