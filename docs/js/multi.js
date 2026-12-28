@@ -4,7 +4,7 @@ import * as art from './art.js';
 import * as sound from './sound.js';
 import { session } from './recog.js';
 import { limit } from './trust.js';
-import { modes } from './scan.js';
+import { modes, pileButton } from './scan.js';
 import { guesses, middle, width, inside, upside } from './spread.js';
 
 const rest = () => new Promise((ok) => setTimeout(ok, 0)); // lascia aggiornare lo schermo
@@ -187,16 +187,16 @@ export function stop() {
 const say = (t) => { if (host && $('.msg').textContent !== t) $('.msg').textContent = t; };
 const points = (q, k, x, y) => q.map((p) => `${(p.x * k + x).toFixed(1)},${(p.y * k + y).toFixed(1)}`).join(' ');
 
-// on: { one(), ready(), done(trovate, foto), undo(), next() }
+// on: { mode(tipo), ready(), done(trovate, foto), undo(), next() }
 export async function start(el, handlers, icons) {
   stop();
   host = el; on = handlers;
   host.innerHTML = `<div class="cam many" data-phase="search"><video playsinline muted autoplay></video><svg class="cells"></svg>
-    <div class="bar-top"><span class="ico"></span>${modes(true)}
+    <div class="bar-top"><span class="ico"></span>${modes('many')}
     <label class="ico" aria-label="Usa una foto">${icons.photo}<input type="file" accept="image/*" hidden></label></div><p class="msg" role="status" aria-live="polite"></p>
-    <div class="panel"><div class="info"><p class="hint">Metti le carte come vuoi, anche storte o girate, senza coprirle.</p></div>
+    <div class="panel"><div class="aids"><span></span>${pileButton}</div><div class="info"><p class="hint">Metti le carte come vuoi, anche storte o girate, senza coprirle.</p></div>
     <div class="ctl"><button class="add shoot" disabled>Acquisisci</button></div><div class="strip" aria-label="Appena scansionate"></div></div></div>`;
-  $('[data-mode=one]').onclick = () => on.one();
+  host.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => on.mode(b.dataset.mode); });
   $('input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && !busy) fromFile(f); };
   $('.shoot').onclick = capture;
   on.ready();

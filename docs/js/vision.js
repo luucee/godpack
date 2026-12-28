@@ -449,6 +449,32 @@ export function relight(card, ref) {
 }
 
 // Foto da tenere: livelli prudenti (niente colori inventati) e un filo di nitidezza.
+// La foto è venuta male? 'blur' sfocata, 'glare' con un riflesso, '' va bene. im e ref: immagini ridotte della carta raddrizzata.
+// Sfocatura: quanto dei salti di luce sopravvive a un'altra sfocatura. Su carte vere: nitide sotto 0,38, sfocate sopra 0,46.
+export function flaw(im, ref = null) {
+  const { w, h, d } = im, G = new Float32Array(w * h);
+  for (let i = 0; i < G.length; i++) G[i] = 0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2];
+  const soft = (step, A, B, a, b) => { // step: passo lungo la riga; A..B quante righe; a..b punti di ogni riga
+    let all = 0, lost = 0;
+    const next = step === 1 ? w : 1;
+    for (let r = A; r < B; r++) for (let i = a; i < b; i++) {
+      const p = r * next + i * step, D = Math.abs(G[p + step] - G[p]), E = Math.abs(G[p + 5 * step] - G[p - 4 * step]) / 9;
+      all += D; if (D > E) lost += D - E;
+    }
+    return all ? 1 - lost / all : 1;
+  };
+  const mx = Math.round(w * 0.045), my = Math.round(h * 0.04);
+  if (Math.max(soft(1, my, h - my, mx, w - mx), soft(w, mx, w - mx, my, h - my)) > 0.46) return 'blur';
+  if (ref) { // bianco pieno dove il catalogo non è chiaro
+    let n = 0, t = 0;
+    for (let y = my; y < h - my; y += 4) for (let x = mx; x < w - mx; x += 4) {
+      const p = y * w + x, q = (((y * ref.h) / h | 0) * ref.w + ((x * ref.w) / w | 0)) * 4;
+      t++; if (G[p] > 250 && 0.3 * ref.d[q] + 0.59 * ref.d[q + 1] + 0.11 * ref.d[q + 2] < 185) n++;
+    }
+    if (n / t > 0.05) return 'glare';
+  }
+  return '';
+}
 export function enhance(card) {
   const g = card.getContext('2d', { willReadFrequently: true });
   const im = g.getImageData(0, 0, CARD_W, CARD_H), D = im.data, hist = new Uint32Array(256);

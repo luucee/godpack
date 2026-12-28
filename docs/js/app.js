@@ -9,6 +9,7 @@ import * as art from './art.js';
 import * as multi from './multi.js';
 import * as trust from './trust.js';
 import * as sync from './sync.js';
+import * as pile from './pile.js';
 import { parseRepo, newRepoUrl, newTokenUrl } from './github.js';
 import { icon } from './icons.js';
 import { VERSION, DATE } from './version.js';
@@ -107,6 +108,7 @@ async function updatePrices(force) {
   busy = '';
   await snapshot();
   if (tab !== 'scan' && document.activeElement.tagName !== 'INPUT') render(true); else status();
+  if (sheetKind === 'inbox') inboxSheet(true);
   if (r.failed) toast(`${plural(r.failed, 'carta non aggiornata', 'carte non aggiornate')}, riprovo alla prossima apertura`);
   else if (force) toast('Prezzi aggiornati');
 }
@@ -205,11 +207,17 @@ function oneSet() {
     ${list.length ? `<div class="grid">${list.map((c) => cell(c, own.get(c.id) || 0, esc(cat.printed(c)))).join('')}</div>` : `<div class="empty"><p>${ui.missing === 'own' ? 'Non hai ancora carte di questo set.' : 'Set completo!'}</p></div>`}`;
 }
 
-let many = localStorage.getItem('many') === '1'; // schermata «più carte insieme»
+let mode = localStorage.getItem('mode') || (localStorage.getItem('many') === '1' ? 'many' : 'one'); // one, many (più carte insieme), check («Ce l'ho?»)
+let many = mode === 'many';
 let attach = null, pick = null, lastAdd = null; // attach: voce della collezione a cui stai facendo la foto
 const recent = [], feed = []; // recent: aggiunte in questa sessione; feed: tutte le scansionate, anche quelle in dubbio
 const latest = (id) => { feed.splice(0, feed.length, id, ...feed.filter((x) => x !== id)); };
 const fresh = new Set(); // appena scansionate: in Collezione stanno in cima e sono segnate, anche se avevi un filtro
+// diario: una voce per ogni copia aggiunta da quando hai aperto l'app, per il riepilogo
+const diary = [];
+const log = (id) => { diary.push(id); };
+const unlog = (id) => { const i = diary.lastIndexOf(id); if (i >= 0) diary.splice(i, 1); };
+const session = () => diary.map((id) => items.get(id)).filter(Boolean).map(info).filter(Boolean);
 function justAdded(id) { fresh.add(id); recent.splice(0, recent.length, id, ...recent.filter((x) => x !== id)); latest(id); }
 function scanView() {
   view.innerHTML = '';
@@ -218,11 +226,11 @@ function scanView() {
   multi.stop();
   const target = attach && items.get(attach) ? cat.byId.get(items.get(attach).cid) : null;
   scan.start(view, {
-    target, ready: tray, change: panel, guess: guessing, add: target ? saveShot : (c) => addScanned(c), doubt: keepDoubt, manual: searchSheet, many: () => { sound.wake(); setMany(true); },
+    target, ready: tray, change: panel, guess: guessing, add: target ? saveShot : (c) => addScanned(c), doubt: keepDoubt, manual: searchSheet, mode: setMode, check: mode === 'check' && !target, have: (c) => owned().get(c.id) > 0,
     file: (found, make, r) => { if (found.length) addSheet(found[0], { alts: found.slice(1), scan: { make, clues: r.clues, cand: found.map((c) => c.id) } }); else { openSheet('', ''); ctxScan = { make }; searchSheet(); toast('Non la riconosco: cercala per nome'); } },
   });
 }
-function setMany(on) { many = on; localStorage.setItem('many', on ? '1' : '0'); scan.stop(); multi.stop(); scanView(); }
+function setMode(m) { if (m === mode) return; sound.wake(); mode = m; many = m === 'many'; localStorage.setItem('mode', m); scan.stop(); multi.stop(); scanView(); }
 const row3 = (pic, text, end = '', cls = '') => `<div class="hit ${cls}">${pic}<div class="mid">${text}</div>${end ? `<div class="end">${end}</div>` : ''}</div>`;
 // Mentre legge mostra già a chi sta pensando.
 function guessing(card, p) {
@@ -235,14 +243,16 @@ function panel(phase, card, list) {
   const box = view.querySelector('.info');
   if (!box) return;
   box.dataset.guess = '';
-  if (phase === 'search') { pick = null; box.innerHTML = attach ? '<p class="hint"><b>Rifai la foto</b><br>Inquadra la stessa carta</p>' : '<p class="hint"><b>Metti la carta nella cornice</b><br>Quando diventa verde è già in collezione</p>'; return; }
+  if (phase === 'search' && mode === 'check' && !attach && box.querySelector('.seen')) return; // la risposta resta finché non inquadri un'altra carta
+  if (phase === 'search') { pick = null; box.innerHTML = attach ? '<p class="hint"><b>Rifai la foto</b><br>Inquadra la stessa carta</p>' : mode === 'check' ? '<p class="hint"><b>Inquadra una carta</b><br>Ti dico se ce l’hai, senza aggiungerla</p>' : '<p class="hint"><b>Metti la carta nella cornice</b><br>Quando diventa verde è già in collezione</p>'; return; }
   if (phase === 'read') { pick = null; box.innerHTML = '<p class="hint"><b>La riconosco…</b><br>La confronto con 21.000 carte</p>'; return; }
   if (phase === 'choose') {
     pick = null;
-    box.innerHTML = list.length ? `<div class="picks">${list.slice(0, 6).map((c) => `<button data-act="pick" data-id="${esc(c.id)}">${thumb(c)}<small><b>È questa?</b>${esc(c.set.name)}<br>${esc(cat.printed(c))}</small></button>`).join('')}</div>` : '<p class="hint"><b>Non riconosciuta</b><br>La foto è fra quelle da riconoscere meglio</p>';
+    box.innerHTML = list.length ? `<div class="picks">${list.slice(0, 6).map((c) => `<button data-act="pick" data-id="${esc(c.id)}">${thumb(c)}<small><b>È questa?</b>${esc(c.set.name)}<br>${esc(cat.printed(c))}</small></button>`).join('')}</div>` : `<p class="hint"><b>Non riconosciuta</b><br>${mode === 'check' ? 'Prova con Cerca' : 'La foto è fra quelle da riconoscere meglio'}</p>`;
     return;
   }
   if (phase === 'ok') { box.innerHTML = row3(thumb(card), `<b>${esc(card.name)}</b><small>${esc(card.set.name)} · ${esc(cat.printed(card))}</small>`); return; }
+  if (phase === 'seen') return seenPanel(box, card);
   const it = pick && pick.item && items.get(pick.item), n = owned().get(card.id) || 0, v = cat.variantOf(card, it ? it.v : ''), q = pr.quote(card, v);
   const price = q ? eur(q.value) : pr.stale(card, v) && navigator.onLine ? '…' : 'n.d.', text = (t) => `<b>${esc(card.name)}</b><small>${esc(card.set.name)} · ${esc(cat.printed(card))}</small><small>${t}</small>`;
   if (phase === 'again') { box.innerHTML = row3(thumb(card), text(`Già aggiunta${n > 1 ? ` · ne hai ${n}` : ''}`), `<button class="more" data-act="onemore">${icon('plus')}Un’altra copia</button>`); return; }
@@ -253,6 +263,23 @@ function panel(phase, card, list) {
     pr.fetchCard(card).catch(() => {}).then(() => { if (scan.current() === card && pick && pick.card === card) panel('added', card, []); snapshot(); });
   }
 }
+// «Ce l'ho?»: quante copie hai e quali; se ti manca, la puoi mettere fra i desideri.
+function seenPanel(box, card) {
+  pick = { card };
+  const l = rows().filter((r) => r.card === card), n = l.reduce((t, r) => t + r.it.qty, 0), v = card.variants[0], q = pr.quote(card, v), s = card.set, got = owned(), have = s.cards.filter((c) => got.get(c.id)).length;
+  const what = n ? l.map((r) => `${r.it.qty > 1 ? `${r.it.qty} × ` : ''}${cat.variantLabel(r.v.key)} ${r.it.cond}`).join(', ') : `Del set ne hai ${have} su ${s.cards.length}`;
+  box.innerHTML = `<div class="seen">${row3(thumb(card).replace(' loading="lazy"', ''), `<b>${esc(card.name)}</b><small>${esc(cat.printed(card))} · ${esc(s.name)}</small><small>${esc(what)}</small>`, `<strong class="${n ? '' : 'yes'}">${n ? `Ne hai ${n}` : 'Ti manca'}</strong><small>${q ? eur(q.value) : pr.stale(card, v) && navigator.onLine ? '…' : 'n.d.'}</small>`, 'done')}
+    <div class="vers"><button data-act="keepit">${icon('plus')}${n ? 'Aggiungi un’altra copia' : 'Aggiungi'}</button>${n ? '' : `<button data-act="wishit" aria-pressed="${wish.has(card.id)}">${icon('heart')}${wish.has(card.id) ? 'Nei desideri' : 'Desideri'}</button>`}</div></div>`;
+  if (navigator.onLine && pr.stale(card, v) && !card.asked) { card.asked = true; pr.fetchCard(card).catch(() => {}).then(() => { if (pick && pick.card === card && !pick.item && view.contains(box) && box.querySelector('.seen')) seenPanel(box, card); }); }
+}
+async function wishIt() {
+  const c = pick && pick.card, box = view.querySelector('.info');
+  if (!c) return;
+  if (wish.has(c.id)) { wish.delete(c.id); await store.del('wish', c.id); } else { const o = { cid: c.id }; wish.set(c.id, o); await store.put('wish', o); }
+  seenPanel(box, c);
+}
+// La foto si salva solo se la carta è ancora davanti alla fotocamera.
+const keepIt = () => { const c = pick && pick.card, gone = scan.current() !== c; if (c) { scan.say('Aggiunta'); return addScanned(c, gone, gone); } };
 async function saveShot(card) {
   const it = items.get(attach);
   view.querySelector('.add').disabled = true;
@@ -268,12 +295,11 @@ async function addScanned(card, byHand = false, noPhoto = false) {
   const g = scan.verdict(), sure = !byHand && g && g.clues && g.first === card;
   pick = { card };
   try {
-    const more = card.variants.length > 1 ? { chk: true } : {};
-    const f = { v: card.variants[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null, ...more, ...(sure ? { clues: g.clues, cand: g.list.map((c) => c.id), seen: false } : judged(g, card)) };
+    const f = { ...fromPile(card), ...(sure ? { clues: g.clues, cand: g.list.map((c) => c.id), seen: false } : judged(g, card)) };
     const shot = noPhoto ? Promise.resolve(null) : scan.photo(card), had = new Set(items.keys()), it = await addItem(card, f);
     lastAdd = { id: it.id, created: !had.has(it.id) };
     pick = { card, item: it.id };
-    justAdded(it.id);
+    justAdded(it.id); log(it.id);
     fly(card);
     panel('added', card, []); tray();
     shot.then((c) => keepPhoto(it.id, c, false)).catch(() => toast('Carta aggiunta, ma la foto non è stata salvata'));
@@ -289,21 +315,23 @@ async function keepDoubt(list, g) {
     if (!c) return;
     const mine = settled.get(id); // nel frattempo l'hai scelta tu: la foto è della carta
     if (mine) { settled.delete(id); return await keepPhoto(mine, c, false); }
+    const flaw = c.flaw || '';
     await photos.save(id, c); c.width = 0;
     latest(id);
-    await inbox.add({ id, at: Date.now(), state: list.length ? 'ask' : 'none', cand: list.map((x) => x.id), clues: g ? g.clues : null });
+    await inbox.add({ id, at: Date.now(), state: list.length ? 'ask' : 'none', cand: list.map((x) => x.id), clues: g ? g.clues : null, flaw });
   } catch (e) { toast('Foto non salvata: memoria piena?'); }
 }
 const settled = new Map(); // dubbi risolti prima ancora di essere salvati: foto -> voce della collezione
 // Scelta a mano mentre la carta è ancora inquadrata: risolve subito il dubbio.
 async function pickNow(card) {
+  if (mode === 'check' && !attach) { scan.choose(card); return; }
   const id = doubted, s = inbox.scans.get(id);
   doubted = '';
   scan.choose(card);
   if (!s) { const it = await addScanned(card, true, !!id); if (id && it) settled.set(id, it.id); return; }
-  const it = await addItem(card, { v: card.variants[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null, photo: id, ...judged({ clues: s.clues, first: cat.byId.get(s.cand[0]) }, card), ...(card.variants.length > 1 ? { chk: true } : {}) });
+  const it = await addItem(card, { ...fromPile(card), photo: id, ...judged({ clues: s.clues, first: cat.byId.get(s.cand[0]) }, card) });
   lastAdd = { id: it.id }; pick = { card, item: it.id };
-  justAdded(it.id); learnPhoto(card.id, id);
+  justAdded(it.id); log(it.id); learnPhoto(card.id, id);
   await inbox.take(id);
   panel('added', card, []); tray();
 }
@@ -312,10 +340,10 @@ async function wrongNow() {
   let it = pick && items.get(pick.item);
   if (!it) return;
   if (it.qty > 1) {
-    const g = scan.verdict();
+    const g = scan.verdict(), old = it.id;
     await store.put('items', { ...it, qty: it.qty - 1 }); items.set(it.id, { ...it, qty: it.qty - 1 });
     it = { ...it, id: uid(), qty: 1, photo: undefined, added: new Date().toISOString(), clues: g ? g.clues : undefined, cand: g ? g.list.map((c) => c.id) : undefined };
-    await store.put('items', it); items.set(it.id, it); justAdded(it.id);
+    await store.put('items', it); items.set(it.id, it); justAdded(it.id); unlog(old); log(it.id);
     lastAdd = { id: it.id }; pick.item = it.id;
   }
   fixSheet(it.id);
@@ -327,7 +355,7 @@ async function setVersion(key) {
     if (key === v) return;
     items.set(old.id, up); await store.put('items', up);
     const it = await addItem(pick.card, { v: key, cond: old.cond, lang: old.lang, qty: 1, buy: old.buy });
-    lastAdd = { id: it.id }; pick.item = it.id; justAdded(it.id);
+    lastAdd = { id: it.id }; pick.item = it.id; justAdded(it.id); unlog(old.id); log(it.id);
     panel('added', pick.card, []); tray();
     return;
   }
@@ -352,11 +380,13 @@ async function keepPhoto(itemId, canvas, replace) {
   if (!it || (it.photo && !replace)) { canvas.width = 0; return; } // seconda copia: resta la prima foto
   const id = uid(), old = it.photo;
   await photos.save(id, canvas);
+  const flaw = canvas.flaw || '';
   if (it.seen) learnLook(it.cid, canvas);
   canvas.width = 0;
   const now = items.get(itemId);
   if (!now) return photos.remove(id); // annullata nel frattempo
-  const up = { ...now, photo: id };
+  const up = { ...now, photo: id, flaw };
+  if (!flaw) delete up.flaw;
   items.set(itemId, up);
   await store.put('items', up);
   await photos.remove(old);
@@ -373,7 +403,7 @@ async function learnPhoto(cid, photo) {
 let photoJob = Promise.resolve(), batch = null, lastPage = []; // batch: ciò che ha inserito l'ultima foto, per annullare
 function manyView() {
   batch = null;
-  multi.start(view, { one: () => setMany(false), ready: tray, done: pageDone }, scan.ICON);
+  multi.start(view, { mode: setMode, ready: tray, done: pageDone }, scan.ICON);
 }
 async function pageDone(found, pic) {
   const box = view.querySelector('.info'), ctl = view.querySelector('.ctl'), good = found.filter((f) => f.card);
@@ -397,10 +427,10 @@ async function pageDone(found, pic) {
     for (const f of good) {
       const cand = f.list.map((x) => x.id);
       if (f.auto) {
-        const had = new Set(items.keys()), v = f.card.variants;
-        const it = await addItem(f.card, { v: v[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null, clues: f.clues, cand, seen: false, ...(v.length > 1 ? { chk: true } : {}) });
+        const had = new Set(items.keys());
+        const it = await addItem(f.card, { ...fromPile(f.card), clues: f.clues, cand, seen: false });
         mine.items.push(it.id);
-        justAdded(it.id);
+        justAdded(it.id); log(it.id);
         if (!had.has(it.id)) todo.push({ f, item: it.id });
         worth += info(it).price;
       } else {
@@ -419,7 +449,7 @@ async function pageDone(found, pic) {
       try {
         const { c, quad } = multi.piece(pic, f.quad), photo = await scan.finish(c, quad, f.card);
         if (item) await keepPhoto(item, photo, false);
-        else if (inbox.scans.has(id) || [...items.values()].some((x) => x.photo === id)) { await photos.save(id, photo); inboxChanged(); }
+        else if (inbox.scans.has(id) || [...items.values()].some((x) => x.photo === id)) { const s = inbox.scans.get(id); await photos.save(id, photo); if (s && photo.flaw) { s.flaw = photo.flaw; await store.put('scans', s); } inboxChanged(); }
         photo.width = 0;
       } catch (e) { /* la carta resta, senza foto */ }
       await new Promise((r) => setTimeout(r, 30));
@@ -444,6 +474,7 @@ async function undoPage() {
   if (!b) return;
   for (const id of b.items) {
     const it = items.get(id);
+    unlog(id);
     if (!it) continue;
     if (it.qty > 1) { const up = { ...it, qty: it.qty - 1 }; items.set(id, up); await store.put('items', up); } else { items.delete(id); await store.del('items', id); await photos.remove(it.photo); recent.splice(recent.indexOf(id), 1); }
   }
@@ -459,10 +490,12 @@ async function undoAdd() {
     items.delete(it.id); await store.del('items', it.id); await photos.remove(it.photo);
     recent.splice(recent.indexOf(it.id), 1);
   }
+  unlog(it.id);
   lastAdd = null;
   sound.play('undo');
   await snapshot();
-  scan.removed(); tray(); snapshot();
+  scan.removed(); tray();
+  if (mode === 'check' && pick) { scan.say(owned().get(pick.card.id) ? 'Ce l’hai già' : 'Ti manca!'); panel('seen', pick.card, []); }
 }
 // La carta vola nel vassoio.
 function fly(card) {
@@ -480,6 +513,7 @@ function fly(card) {
 }
 // Le carte appena scansionate, dalla più recente: spunta verde se sono in collezione, punto di domanda se resta un dubbio.
 function tray() {
+  paintPile();
   const b = view.querySelector('.strip');
   if (!b) return;
   const l = feed.map((id) => ({ id, it: items.get(id), s: inbox.scans.get(id) })).filter((x) => x.it || x.s), ask = l.filter((x) => x.s).length, qty = l.length - ask;
@@ -497,8 +531,9 @@ function inboxChanged() {
 }
 const todoHtml = () => {
   const l = inbox.toConfirm(), n = l.length;
-  return n ? `<button class="todo" data-act="inbox"><span class="fan">${l.slice(-3).map((s) => `<img data-photo="${esc(s.id)}" alt="">`).join('')}</span><span class="mid"><b>${plural(n, 'carta da riconoscere meglio', 'carte da riconoscere meglio')}</b><small>Non ${n === 1 ? 'è ancora' : 'sono ancora'} in collezione: scegli tu qual è</small></span><strong>Sistema</strong></button>` : '';
+  return n ? `<button class="todo" data-act="inbox"><span class="fan">${l.slice(-3).map((s) => `<img data-photo="${esc(s.id)}" alt="">`).join('')}</span><span class="mid"><b>${plural(n, 'carta da riconoscere meglio', 'carte da riconoscere meglio')}</b><small>Non ${n === 1 ? 'è ancora' : 'sono ancora'} in collezione: scegli tu qual è</small></span><strong>Sistema</strong></button>` : diary.length ? lastHtml() : '';
 };
+const lastHtml = () => { const r = sum(); return r.n ? `<button class="todo last" data-act="inbox"><span class="mid"><b>${plural(r.n, 'carta scansionata', 'carte scansionate')} · ${eur(r.worth)}</b><small>${r.fresh ? plural(r.fresh, 'nuova', 'nuove') : 'Nessuna nuova'}${r.doubles ? `, ${plural(r.doubles, 'doppione', 'doppioni')}` : ''}</small></span><strong>Riepilogo</strong></button>` : ''; };
 // Cerchio rosso sulla scheda Collezione, come per la posta da leggere: quante carte aspettano una tua conferma.
 function badge() {
   const n = inbox.toConfirm().length, t = document.querySelector('#tabs [data-tab=home]');
@@ -519,25 +554,122 @@ function scanRow(s) {
 }
 // Conferma con un tocco dalla lista.
 async function confirmScan(id) {
-  const s = inbox.scans.get(id), c = s && cat.byId.get(s.cand[0]);
+  const c = await confirmAs(id);
   if (!c) return;
-  const it = await addItem(c, { v: c.variants[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null, photo: id, clues: s.clues, seen: true, ...(c.variants.length > 1 ? { chk: true } : {}) });
-  trust.learn(id, s.clues, true);
-  learnPhoto(c.id, id);
-  justAdded(it.id);
-  sound.play('add');
-  await inbox.take(id);
   toast(`${c.name} confermata`);
   if (tab !== 'scan') render(true); else tray();
+}
+let undoQuick = null; // annulla l'ultima conferma rapida
+async function confirmAs(id, card, v) {
+  const s = inbox.scans.get(id), first = s && cat.byId.get(s.cand[0]), c = card || first;
+  if (!c) return null;
+  const before = [...items.values()].map((i) => [i.id, i]), f = { ...fromPile(c), photo: id, seen: true, ...(c === first && s.clues ? { clues: s.clues } : {}), ...(s.flaw ? { flaw: s.flaw } : {}) };
+  if (v) { f.v = v; delete f.chk; }
+  const it = await addItem(c, f), old = new Map(before).get(it.id);
+  if (s.clues && first && !c.twins && !first.twins) trust.learn(id, s.clues, c === first);
+  learnPhoto(c.id, id);
+  justAdded(it.id); log(it.id);
+  sound.play('add');
+  await inbox.take(id);
+  undoQuick = async () => {
+    undoQuick = null;
+    unlog(it.id);
+    const now = items.get(it.id);
+    if (now && now.qty > 1) { const up = { ...now, qty: now.qty - 1 }; if (old && !old.photo) delete up.photo; items.set(up.id, up); await store.put('items', up); } else if (now) { items.delete(it.id); await store.del('items', it.id); recent.splice(recent.indexOf(it.id), 1); }
+    trust.unlearn(id);
+    await inbox.back(s); await snapshot();
+    sound.play('undo');
+  };
+  return c;
+}
+/* ---- conferme una dopo l'altra: a destra è lei, a sinistra dopo ---- */
+let later = new Set();
+function quickStart() { later = new Set(); undoQuick = null; quick(); }
+function quick(id, at = 0, v = '', picked = false) {
+  const q = inbox.toConfirm().filter((s) => !later.has(s.id)), s = id ? inbox.scans.get(id) : q[0];
+  if (!s) return inboxSheet();
+  const cs = s.cand.map((c) => cat.byId.get(c)).filter(Boolean), c = cs[at], left = q.length, more = c && c.twins ? [...new Set([...cs, ...c.twins])] : cs, two = c && c.variants.length > 1, open = c && c.twins && !picked; // originale o ristampa: decidi sempre tu
+  const pre = c && pile.version(c, DEF.v);
+  if (two && !v && !pre.chk) v = pre.v;
+  openSheet(`${head(left > 1 ? `Ne restano ${left}` : 'L’ultima')}
+    <div class="duel"><div class="cmp"><button data-act="zoom" data-id="${esc(s.id)}">${mine(s.id)}<small>La tua${s.flaw === 'blur' ? ', sfocata' : s.flaw ? ', con un riflesso' : ''}</small></button><div>${c ? thumb(c, 'high').replace(' loading="lazy"', '') : '<span class="thumb">?</span>'}<small>Catalogo</small></div></div><i class="say no">Dopo</i><i class="say ok">È lei</i>
+    <p class="who"><b>${c ? esc(c.name) : 'Non riconosciuta'}</b><small>${c ? `${esc(c.set.name)} · ${esc(cat.printed(c))} · ${esc(cat.RARITY[c.rarity] || c.rarity)}` : 'Cercala per nome, oppure lasciala per dopo'}</small></p></div>
+    ${open ? '<p class="check">Esistono originale e ristampa con lo stesso numero. Guarda il logo dell’anniversario e scegli qui sotto.</p>' : ''}
+    ${two && !open ? `<div class="wrap mid">${c.variants.map((x) => `<button class="chip" data-v="${esc(x.key)}" aria-pressed="${x.key === v}">${esc(cat.variantLabel(x.key))}</button>`).join('')}</div>` : ''}
+    <div class="duo2"><button class="btn alt" id="qno">Dopo</button><button class="btn" id="qok" ${c && !open ? '' : 'disabled'}>${icon('check')}È lei</button></div>
+    ${more.length > 1 ? `<p class="mute">${open ? 'Tocca quella giusta' : 'Non è lei? Tocca quella giusta'}</p><div class="others">${more.filter((x) => open || x !== c).map((x) => `<button data-c="${esc(x.id)}">${thumb(x)}<small>${esc(x.set.code || x.set.id)} ${esc(cat.printed(x))}</small></button>`).join('')}</div>` : ''}
+    <div class="links"><button data-act="search">${icon('find')}Cerca</button><button data-act="discard" data-id="${esc(s.id)}">${icon('trash')}Elimina</button>${undoQuick ? `<button id="qundo">${icon('undo')}Annulla l’ultima</button>` : ''}</div>`, 'quick');
+  ctxScan = s;
+  const ok = async () => { if (!c || open || busyQ) return; busyQ = true; try { await confirmAs(s.id, c, v); behind(); } catch (e) { toast('Salvataggio non riuscito: memoria piena?'); } finally { busyQ = false; } quick(); }, no = () => { later.add(s.id); quick(); };
+  sheet.querySelector('#qok').onclick = ok; sheet.querySelector('#qno').onclick = no;
+  sheet.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { v = b.dataset.v === v ? '' : b.dataset.v; sheet.querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === v)); }; });
+  sheet.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { const x = cat.byId.get(b.dataset.c); let i = s.cand.indexOf(x.id); if (i < 0) { i = s.cand.length; s.cand.push(x.id); } quick(s.id, s.cand.map((k) => cat.byId.get(k)).filter(Boolean).indexOf(x), '', true); }; });
+  const u = sheet.querySelector('#qundo');
+  if (u) u.onclick = async () => { u.disabled = true; if (undoQuick) await undoQuick(); behind(); quick(); };
+  drag(sheet.querySelector('.duel'), c && !open ? ok : null, no);
+}
+let busyQ = false;
+const behind = () => { if (tab === 'scan') tray(); else render(true); }; // la schermata sotto il foglio
+function drag(box, ok, no) {
+  let x = 0, y = 0, dx = 0, on = 0;
+  const show = (t) => { box.style.transition = t ? 'transform .2s ease-out' : 'none'; box.style.transform = dx ? `translateX(${dx}px) rotate(${dx / 40}deg)` : ''; box.dataset.go = dx > 70 && ok ? 'ok' : dx < -70 ? 'no' : ''; };
+  box.onpointerdown = (e) => { x = e.clientX; y = e.clientY; dx = 0; on = 1; };
+  box.onpointermove = (e) => {
+    if (!on) return;
+    dx = e.clientX - x;
+    if (on === 1) { if (Math.abs(dx) < 10 && Math.abs(e.clientY - y) < 10) { dx = 0; return; } if (Math.abs(e.clientY - y) > Math.abs(dx)) { on = 0; dx = 0; return; } on = 2; box.setPointerCapture(e.pointerId); }
+    show(false);
+  };
+  box.onpointerup = box.onpointercancel = (e) => {
+    if (on !== 2) { on = 0; return; }
+    const go = e.type === 'pointerup' ? box.dataset.go : '';
+    on = 0; box.dataset.moved = 1; setTimeout(() => { delete box.dataset.moved; }, 300);
+    dx = go ? Math.sign(dx) * innerWidth * 1.2 : 0; show(true);
+    if (go) setTimeout(go === 'ok' ? ok : no, 170);
+  };
+  box.addEventListener('click', (e) => { if (box.dataset.moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
+/* ---- versioni da verificare, tutte in una schermata ---- */
+function versionSheet() {
+  const l = [...new Map(session().filter((r) => r.it.chk && r.card.variants.length > 1).map((r) => [r.it.id, r])).values()];
+  openSheet(`${head('Che versione sono?')}<p class="mute" style="margin-bottom:8px">Le reverse brillano ovunque tranne che nel disegno. Hanno lo stesso numero ma un prezzo diverso.</p>
+    <div class="list bleed">${l.map((r) => `<div class="item vrow">${thumb(r.card)}<span class="mid"><b>${esc(r.card.name)}${r.it.qty > 1 ? ` ×${r.it.qty}` : ''}</b><span class="wrap">${r.card.variants.map((v) => `<button class="chip" data-i="${esc(r.it.id)}" data-v="${esc(v.key)}" aria-pressed="false">${esc(cat.variantLabel(v.key))}</button>`).join('')}</span></span></div>`).join('')}</div>
+    <div class="stack"><button class="btn" data-act="inbox">${icon('check')}Fatto</button></div>`);
+  sheet.querySelectorAll('[data-i]').forEach((b) => { b.onclick = async () => {
+    const it = items.get(b.dataset.i);
+    if (!it) return;
+    const up = { ...it, v: b.dataset.v }; delete up.chk;
+    items.set(up.id, up); await store.put('items', up);
+    b.parentNode.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    snapshot(); tray();
+  }; });
+}
+function flawSheet() {
+  const l = [...new Map(session().filter((r) => r.it.flaw).map((r) => [r.it.id, r])).values()];
+  openSheet(`${head('Foto da rifare')}<p class="mute" style="margin-bottom:8px">La carta è già in collezione: è solo la tua foto a non essere venuta bene.</p>
+    <div class="list bleed">${l.map((r) => `<div class="item vrow"><span class="thumb"><img data-photo="${esc(r.it.photo)}" alt=""></span><span class="mid"><b>${esc(r.card.name)}</b><small>${r.it.flaw === 'blur' ? 'sfocata' : 'con un riflesso'}</small></span><button class="chip" data-act="shoot" data-id="${esc(r.it.id)}">${icon('camera')}Rifai</button></div>`).join('')}</div>`);
+}
+/* ---- riepilogo di quanto hai scansionato ---- */
+const sum = () => pile.recap(session().map((r) => ({ cid: r.card.id, price: r.price })), owned(), (id) => cat.byId.get(id));
+function recapHtml() {
+  const s = session();
+  if (!s.length) return '';
+  const r = sum(), best = r.best && r.best.price >= 0.5 && cat.byId.get(r.best.cid), chk = new Set(s.filter((x) => x.it.chk && x.card.variants.length > 1).map((x) => x.it.id)).size, bad = new Set(s.filter((x) => x.it.flaw).map((x) => x.it.id)).size;
+  return `<div class="stats recap">${[[r.n, r.n === 1 ? 'carta' : 'carte'], [eur(r.worth, true), 'valore'], [r.fresh, r.fresh === 1 ? 'nuova' : 'nuove'], [r.doubles, r.doubles === 1 ? 'doppione' : 'doppioni']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>
+    ${best ? `<button class="best" data-act="item" data-id="${esc(s.find((x) => x.card === best).it.id)}">${thumb(best)}<span class="mid"><small>La più preziosa</small><b>${esc(best.name)}</b></span><strong>${eur(r.best.price)}</strong></button>` : ''}
+    ${r.sets.map((x) => `<button class="prog" data-act="openset" data-id="${esc(x.set.id)}"><span><b>${esc(x.set.name)}</b><small>+${x.up} · ${x.n} su ${x.all}</small></span><i><b style="width:${(x.n / x.all) * 100}%"></b></i></button>`).join('')}
+    ${chk ? `<button class="btn alt" data-act="versions">${icon('ask')}${plural(chk, 'versione da scegliere', 'versioni da scegliere')}</button>` : ''}${bad ? `<button class="btn alt" data-act="flaws">${icon('camera')}${plural(bad, 'foto da rifare', 'foto da rifare')}</button>` : ''}`;
 }
 function inboxSheet(keep) {
   const y = keep === true ? sheet.scrollTop : 0, ask = inbox.toConfirm(), done = recent.map((id) => items.get(id)).filter(Boolean).map(info).filter(Boolean);
   const sec = (h, l) => (l.length ? `${h ? `<h3 class="sec">${h}</h3>` : ''}<div class="list bleed">${l.join('')}</div>` : '');
-  openSheet(`${head(ask.length ? 'Da riconoscere meglio' : 'Aggiunte adesso')}
-    ${sec('', ask.map(scanRow))}${ask.length ? `<p class="mute" style="margin:8px 0 14px">Sopra il ${percent(trust.limit())} le carte entrano da sole. La soglia si adatta alle tue conferme.</p>` : ''}
-    ${done.length ? `${ask.length ? '<h3 class="sec">Aggiunte adesso</h3>' : ''}<p class="mute">${plural(done.length, 'carta', 'carte')}, ${eur(done.reduce((t, r) => t + r.price, 0))}</p>${sec('', done.map(itemRow))}` : ''}
+  openSheet(`${head(diary.length ? 'Riepilogo' : 'Da riconoscere meglio')}${recapHtml()}
+    ${ask.length ? `<button class="btn" data-act="quick">${icon('check')}Conferma ${ask.length === 1 ? 'quella in dubbio' : `le ${ask.length} in dubbio`}</button>` : ''}
+    ${sec(diary.length ? 'Da riconoscere meglio' : '', ask.map(scanRow))}${ask.length ? `<p class="mute" style="margin:8px 0 14px">Sopra il ${percent(trust.limit())} le carte entrano da sole. La soglia si adatta alle tue conferme.</p>` : ''}
+    ${sec('Aggiunte adesso', done.map(itemRow))}
     ${ask.length + done.length ? '' : '<div class="empty"><p>Le carte che aggiungi scansionando compaiono qui.</p></div>'}`, 'inbox');
   sheet.scrollTop = y;
+  if (keep !== true && diary.length) updatePrices(); // le carte appena confermate possono non avere ancora il prezzo
 }
 function scanSheet(id) {
   const s = inbox.scans.get(id);
@@ -548,7 +680,7 @@ function scanSheet(id) {
     <div class="stack"><button class="btn" data-act="search">${icon('find')}Cercala a mano</button><button class="btn warn" data-act="discard" data-id="${esc(id)}">${icon('trash')}Elimina la foto</button></div>`);
   ctxScan = s;
 }
-const nextScan = () => (inbox.toConfirm().length ? inboxSheet() : closeSheet());
+const nextScan = (kind) => (kind === 'quick' ? quick() : inbox.toConfirm().length ? inboxSheet() : closeSheet());
 
 function value() {
   const rs = rows(), t = totals(rs);
@@ -641,10 +773,27 @@ async function livePrice(card, getV, token) {
   if (old) { try { await pr.fetchCard(card); } catch (e) { /* resta l'ultimo prezzo salvato */ } show(false); }
   return () => show(false);
 }
-const DEF = { cond: localStorage.getItem('cond') || 'NM', lang: 'IT' };
+const DEF = { cond: localStorage.getItem('cond') || 'NM', lang: localStorage.getItem('lang') || 'IT', v: '' }; // come sono le carte della pila; la versione vale finché l'app è aperta
+if (!COND[DEF.cond]) DEF.cond = 'NM';
+if (!LANG[DEF.lang]) DEF.lang = 'IT';
+const fromPile = (card) => { const x = pile.version(card, DEF.v); return { v: x.v, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null, ...(x.chk ? { chk: true } : {}) }; };
+const paintPile = () => view.querySelectorAll('.pile').forEach((b) => { b.innerHTML = `${icon('copies')}<span>${DEF.cond} ${DEF.lang}${DEF.v ? `<br>${pile.VERSIONS[DEF.v]}` : ''}</span>`; });
+function pileSheet() {
+  const row = (k, t, o, f = (a, b) => b) => `<div class="field"><span>${t}</span><div class="wrap">${Object.entries(o).map(([v, l]) => `<button class="chip" data-k="${k}" data-to="${v}" aria-pressed="${DEF[k] === v}">${f(v, l)}</button>`).join('')}</div></div>`;
+  openSheet(`${head('Questa pila')}<p class="mute" style="margin-bottom:12px">Le prossime carte entrano così. Una singola carta la correggi quando vuoi.</p>
+    ${row('cond', 'Condizione', COND, (k, t) => `${k} · ${t}`)}${row('lang', 'Lingua', LANG)}${row('v', 'Versione', pile.VERSIONS)}
+    <p class="mute">Se una carta non esiste nella versione scelta, la segno da verificare.</p><div class="stack"><button class="btn" data-act="close">${icon('check')}Fatto</button></div>`);
+  sheet.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => {
+    const { k, to } = b.dataset;
+    DEF[k] = to; if (k !== 'v') localStorage.setItem(k, to);
+    sheet.querySelectorAll(`[data-k=${k}]`).forEach((x) => x.setAttribute('aria-pressed', x === b));
+    paintPile();
+  }; });
+}
 
 function addSheet(card, { alts = [], scan: s = null } = {}) {
-  const f = { v: card.variants[0].key, cond: DEF.cond, lang: DEF.lang, qty: 1, buy: null }, have = owned().get(card.id) || 0;
+  const f = s ? fromPile(card) : { ...fromPile(card), v: card.variants[0].key }, have = owned().get(card.id) || 0;
+  delete f.chk; // qui la versione si vede e la scegli tu
   const token = openSheet(`${head(s ? 'È questa?' : 'Carta')}${top(card, '…', s && s.id)}
     ${s && s.dup ? '<p class="mute" style="margin-bottom:10px">Somiglia molto all’ultima fotografata: aggiungila solo se è una seconda copia.</p>' : ''}
     ${card.twins ? `<div class="twin"><b>Originale o ristampa?</b><p>La ristampa porta il numero dell'originale, ma il valore cambia molto. Se sulla tua carta c'è il logo ${[...new Set((card.reprint ? [card] : card.twins).map((c) => (/30/.test(c.set.name) ? 'dei 30 anni' : 'dei 25 anni')))].join(' o ')}, è la ristampa.</p><div class="wrap">${[card, ...card.twins].sort((a, b) => (a.set.date < b.set.date ? -1 : 1)).map((c) => `<button class="chip" data-twin="${esc(c.id)}" aria-pressed="${c === card}">${esc(c.set.name)} · ${c.set.date.slice(0, 4)}</button>`).join('')}</div></div>` : ''}
@@ -666,18 +815,18 @@ function addSheet(card, { alts = [], scan: s = null } = {}) {
   sheet.querySelector('#add').onclick = async (e) => {
     e.target.disabled = true;
     readForm(f);
-    localStorage.setItem('cond', DEF.cond = f.cond); DEF.lang = f.lang;
+    if (!s) { localStorage.setItem('cond', DEF.cond = f.cond); localStorage.setItem('lang', DEF.lang = f.lang); }
     if (s && s.id) f.photo = s.id;
     if (s) { f.seen = true; if (s.clues && s.cand[0] === card.id) f.clues = s.clues; }
     try {
       const it = await addItem(card, f);
-      if (s) recent.unshift(it.id);
+      if (s) { justAdded(it.id); log(it.id); }
       const first = s && s.cand && cat.byId.get(s.cand[0]);
       if (first && s.clues && !card.twins && !first.twins) trust.learn(s.id || uid(), s.clues, first === card);
       if (s && s.id) { learnPhoto(card.id, s.id); await inbox.take(s.id); }
       if (s && s.make) { sound.play('add'); await keepPhoto(it.id, await s.make(card), false); }
     } catch (err) { e.target.disabled = false; return toast('Salvataggio non riuscito: memoria piena?'); }
-    if (s && s.id) nextScan(); else closeSheet();
+    if (s && s.id) nextScan(s.quick ? 'quick' : ''); else closeSheet();
     toast(`${card.name} aggiunta`);
     if (tab !== 'scan') render(true);
   };
@@ -692,7 +841,7 @@ function itemSheet(id) {
   const r = info(items.get(id));
   const f = { ...r.it, v: r.v.key };
   const token = openSheet(`${head('In collezione')}${top(r.card, '…')}${r.it.photo ? `<div class="seg" role="group" aria-label="Immagine"><button data-act="cata" data-id="${esc(id)}" aria-pressed="true">${icon('book')}Catalogo</button><button data-act="mine" data-id="${esc(id)}" aria-pressed="false">${icon('camera')}La mia carta</button></div>` : ''}${r.it.seen === false ? `<div class="twin"><b>È davvero lei?</b><p>L’ho aggiunta da sola. La tua risposta mi insegna quanto fidarmi.</p><div class="wrap"><button class="chip" data-act="right" data-id="${esc(id)}">${icon('check')}Sì, è lei</button><button class="chip" data-act="fix" data-id="${esc(id)}">${icon('edit')}No, correggi</button></div></div>` : ''}${scoreHtml(r.it.clues, r.card.twins)}<div id="st"></div><section class="chart" id="chart"></section>
-    ${f.chk ? '<p class="check">Controlla la versione: normale e reverse hanno lo stesso numero ma prezzi diversi.</p>' : ''}
+    ${f.flaw && f.photo ? `<p class="check">La tua foto è ${f.flaw === 'blur' ? 'sfocata' : 'rovinata da un riflesso'}: puoi rifarla qui sotto.</p>` : ''}${f.chk ? '<p class="check">Controlla la versione: normale e reverse hanno lo stesso numero ma prezzi diversi.</p>' : ''}
     ${variantField(r.card, f.v)}${fields(f)}<div class="two"><div class="field"><label for="manual">Il tuo prezzo (€)</label><input id="manual" inputmode="decimal" placeholder="usa Cardmarket" value="${f.manual != null ? String(f.manual).replace('.', ',') : ''}"></div>
     <div class="field"><label for="note">Nota</label><input id="note" maxlength="200" placeholder="es. scatola 2" value="${esc(f.note || '')}"></div></div>
     <div class="stack"><button class="btn" id="save">${icon('check')}Salva</button><button class="btn alt" data-act="shoot" data-id="${esc(id)}">${icon('camera')}${r.it.photo ? 'Rifai la foto' : 'Aggiungi la tua foto'}</button><a class="btn alt" id="cm" target="_blank" rel="noopener">${icon('shop')}Vedi le offerte su Cardmarket</a><button class="btn warn" id="del">${icon('trash')}Rimuovi dalla collezione</button></div>`);
@@ -756,6 +905,7 @@ function showMine(id, on = true) {
 
 function searchSheet() {
   const s = ctxScan, fix = fixing;
+  if (s) s.quick = sheetKind === 'quick';
   openSheet(`${head('Cerca una carta')}<label class="seek">${icon('find')}<input class="search" id="sq" type="search" placeholder="Nome e numero, es. Charizard 6/165" aria-label="Cerca una carta" autocomplete="off"></label><div id="sr" class="list" style="margin:12px -16px 0;min-height:50vh"><div class="empty"><p>Scrivi almeno due lettere o il numero stampato.</p></div></div>`);
   ctxScan = s; fixing = fix;
   const q = sheet.querySelector('#sq'), out = sheet.querySelector('#sr');
@@ -1006,7 +1156,8 @@ document.addEventListener('click', (e) => {
     },
     pick: () => pickNow(cat.byId.get(id)), undo: undoAdd, wrong: wrongNow, vers: () => setVersion(id), onemore: oneMore, check: doCheck,
     remove: () => { opened = null; removeItem(id); }, mine: () => showMine(id), cata: () => showMine(id, false),
-    inbox: inboxSheet, scan: () => scanSheet(id), discard: async () => { await inbox.discard(id); nextScan(); toast('Foto eliminata'); },
+    inbox: inboxSheet, scan: () => scanSheet(id), quick: quickStart, versions: versionSheet, flaws: flawSheet, pile: pileSheet, keepit: keepIt, wishit: wishIt, openset: () => { closeSheet(); tab = 'sets'; openSet = cat.sets.find((s) => s.id === id); ui.missing = 'all'; render(); },
+    discard: async () => { const k = sheetKind; await inbox.discard(id); nextScan(k); toast('Foto eliminata'); },
     shoot: () => { sound.wake(); attach = id; closeSheet(); tab = 'scan'; render(); }, zoom: () => zoom(id), unzoom: () => b.remove(),
     grid: () => { ui.grid = !ui.grid; localStorage.setItem('grid', ui.grid ? '1' : '0'); render(true); },
     filter: () => { ui.filter = id; limit = 80; render(true); }, morerows: () => { limit += 80; render(true); },

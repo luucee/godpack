@@ -18,7 +18,7 @@ export async function back(s) { scans.set(s.id, s); await store.put('scans', s);
 export async function hide(id) { scans.delete(id); await store.del('scans', id); onChange(); } // la foto si elimina dopo, se non annulli
 export async function take(id) { scans.delete(id); await store.del('scans', id); onChange(); } // la foto resta alla carta
 export async function discard(id) { scans.delete(id); await store.del('scans', id); await photos.remove(id); onChange(); }
-export const toConfirm = () => [...scans.values()].filter((s) => s.state !== 'wait');
+export const toConfirm = () => [...scans.values()].filter((s) => s.state !== 'wait').sort((a, b) => a.at - b.at);
 
 export async function run() {
   if (running) return;

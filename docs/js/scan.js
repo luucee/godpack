@@ -8,7 +8,8 @@ import { image } from './catalog.js';
 import { limit } from './trust.js';
 
 // fasi: search (cerco la carta), read (la riconosco), added (sicura: è già in collezione), again (è ancora quella appena aggiunta),
-//       choose (in dubbio: è già fra quelle da riconoscere meglio), ok (solo per rifare la foto di una carta che hai)
+//       choose (in dubbio: è già fra quelle da riconoscere meglio), ok (solo per rifare la foto di una carta che hai),
+//       seen (solo in «Ce l'ho?»: dice se ce l'hai, senza aggiungere nulla)
 let stream, host, on = {}, eye, timer, busy = false, paused = false;
 let phase = '', card = null, list = [], s = null, miss = 0, still = 0, other = 0, since = 0, told = '', toldAt = 0, textAt = 0;
 let lastQuad = null, streak = 0, past = null; // past: l'ultima carta conclusa { card, look }, per non contarla due volte
@@ -34,7 +35,8 @@ export function say(t, hint = false) { // i suggerimenti restano almeno un secon
   told = t; toldAt = performance.now(); m.textContent = t;
 }
 // Selettore in alto, uguale nelle due scansioni.
-export const modes = (many) => `<div class="modes" role="group" aria-label="Tipo di scansione"><button data-mode="one" aria-pressed="${!many}">Singola</button><button data-mode="many" aria-pressed="${many}">Multipla</button></div>`;
+export const modes = (now) => `<div class="modes" role="group" aria-label="Tipo di scansione">${[['one', 'Singola'], ['many', 'Multipla'], ['check', 'Ce l’ho?']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === now}">${t}</button>`).join('')}</div>`;
+export const pileButton = '<button class="aid pile" data-act="pile" aria-label="Come sono le carte di questa pila"></button>';
 
 export function stop() {
   clearTimeout(timer);
@@ -47,23 +49,23 @@ export function pause(p) { paused = p; if (host && !p) still = 0; }
 export const current = () => card;
 export const verdict = () => guess; // { p, clues, first } dell'ultima carta riconosciuta
 
-// on: { ready(), change(fase, carta, possibili), add(carta, nuova copia), doubt(possibili, esito), manual(), many(), file(possibili, crea foto, esito) }
+// on: { ready(), change(fase, carta, possibili), add(carta, nuova copia), doubt(possibili, esito), manual(), mode(tipo), file(possibili, crea foto, esito) }; check: solo controllo, have(carta) dice se ce l'hai
 export async function start(el, handlers) {
   stop();
   host = el; on = handlers;
   host.innerHTML = `<div class="cam"><video playsinline muted autoplay></video>
     <div class="frame"><i></i><i></i><i></i><i></i><b class="beam"></b></div>
     <svg class="quad live"><polygon/></svg><div class="tick" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 17-18"/></svg></div><div class="flash"></div>
-    <div class="bar-top"><button class="ico snd" aria-label="Suoni"></button>${on.target ? '<span></span>' : modes(false)}
+    <div class="bar-top"><button class="ico snd" aria-label="Suoni"></button>${on.target ? '<span></span>' : modes(on.check ? 'check' : 'one')}
     <label class="ico" aria-label="Usa una foto">${ICON.photo}<input type="file" accept="image/*" hidden></label></div><p class="msg" role="status" aria-live="polite"></p>
-    <div class="panel"><div class="aids"><button class="aid find">${ICON.find}Cerca</button>${on.target ? '' : `<button class="aid snap">${ICON.snap}Scatta</button>`}</div><div class="info"></div>${on.target ? '<div class="ctl"><button class="add" disabled>Salva la foto</button></div>' : '<div class="strip" aria-label="Appena scansionate"></div>'}</div></div>`;
+    <div class="panel"><div class="aids"><button class="aid find">${ICON.find}Cerca</button>${on.target || on.check ? '' : pileButton}${on.target ? '' : `<button class="aid snap">${ICON.snap}Scatta</button>`}</div><div class="info"></div>${on.target ? '<div class="ctl"><button class="add" disabled>Salva la foto</button></div>' : '<div class="strip" aria-label="Appena scansionate"></div>'}</div></div>`;
   const snd = $('.snd'), paint = () => { snd.innerHTML = sound.enabled() ? ICON.loud : ICON.mute; snd.setAttribute('aria-pressed', sound.enabled()); };
   paint();
   snd.onclick = () => { sound.toggle(); paint(); };
   $('input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) fromFile(f); };
   $('.find').onclick = () => on.manual();
   if (on.target) $('.add').onclick = () => on.add(card);
-  else { $('[data-mode=many]').onclick = () => on.many(); $('.snap').onclick = snap; }
+  else { host.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => on.mode(b.dataset.mode); }); $('.snap').onclick = snap; }
   layout();
   if (on.ready) on.ready();
   go('search');
@@ -124,7 +126,7 @@ function outline(quad) {
 }
 
 const TELL = { search: 'Inquadra una carta', read: 'La riconosco…', choose: 'In dubbio: l’ho messa da parte', ok: 'È lei: salva la foto', added: 'Aggiunta! Passa alla prossima', again: 'Già aggiunta. Passa alla prossima' };
-const DONE = ['ok', 'added', 'again', 'choose'];
+const DONE = ['ok', 'added', 'again', 'choose', 'seen'];
 function go(next, c = null, l = []) {
   const same = next === phase && c === card && l.length === list.length && l.every((x, i) => x === list[i]);
   if (same) return;
@@ -134,11 +136,13 @@ function go(next, c = null, l = []) {
   if (s && s.frames && DONE.includes(next)) past = { card: c, look: s.aspect() };
   $('.cam').dataset.phase = phase;
   if (on.target) $('.add').disabled = phase !== 'ok';
-  say(TELL[phase]);
+  if (phase === 'seen') $('.cam').dataset.have = on.have(c) ? '1' : '0';
+  say(phase === 'seen' ? (on.have(c) ? 'Ce l’hai già' : 'Ti manca!') : phase === 'choose' && on.check ? 'In dubbio: quale di queste?' : TELL[phase]);
   if (phase === 'read' && from === 'search') sound.play('see');
   if (phase === 'ok') sound.play('ok');
   if (phase === 'choose') sound.play('doubt');
   if (phase === 'added') sound.play('add');
+  if (phase === 'seen') sound.play(on.have(c) ? 'have' : 'add');
   on.change(phase, card, list);
 }
 function reset() { s = null; guess = null; like0 = 0; other = 0; since = 0; textAt = 0; sharpest = 0; streak = 0; go('search'); }
@@ -146,6 +150,7 @@ function reset() { s = null; guess = null; like0 = 0; other = 0; since = 0; text
 // Sicura: entra in collezione, a meno che sia ancora quella di prima.
 function finish1(c) {
   if (on.target) return go('ok', c);
+  if (on.check) return go('seen', c);
   if (past && past.card === c) return go('again', c);
   go('added', c);
   on.add(c, false);
@@ -155,10 +160,10 @@ function doubt(l) {
   if (past && !past.card && s.frames && s.alike(past.look) > 0.62) return go('choose', null, past.list || []);
   go('choose', null, l);
   past.list = l;
-  on.doubt(l, guess);
+  if (!on.check) on.doubt(l, guess);
 }
 // Carta scelta da te, dalla ricerca o fra le possibili.
-export function choose(c) { if (host) { still = 0; other = 0; go('added', c); } }
+export function choose(c) { if (host) { still = 0; other = 0; go(on.check ? 'seen' : 'added', c); } }
 export function removed() { past = null; if (phase === 'added') reset(); }
 
 function tick() {
@@ -194,7 +199,7 @@ function look() {
     miss = miss || now;
     if (!DONE.includes(phase)) like0 = 0; // persa: torna a cercarla ovunque e con qualsiasi rotazione
     // Dopo «Aggiunta» passa subito alla prossima; se invece devi ancora decidere, sopporta un tremolio.
-    if (phase !== 'search' && now - miss > ({ added: 450, again: 450, read: 1000 }[phase] || 1300)) {
+    if (phase !== 'search' && now - miss > ({ added: 450, again: 450, seen: 450, read: 1000 }[phase] || 1300)) {
       const fast = phase === 'read' && s.frames >= 4 && s.best > 0.5;
       reset();
       if (fast) say('Troppo veloce: rimettila un attimo');
@@ -209,7 +214,7 @@ function look() {
 
   if (DONE.includes(phase)) {
     // Confronta con l'aspetto che aveva quando l'ha riconosciuta: vale anche se l'hai scelta tu a mano.
-    if (s && s.locked && calm < 12 && s.other(im, shrink(quad))) { if (++other >= (phase === 'added' || phase === 'again' ? 2 : 4)) { reset(); return; } } else other = 0;
+    if (s && s.locked && calm < 12 && s.other(im, shrink(quad))) { if (++other >= (phase === 'added' || phase === 'again' || phase === 'seen' ? 2 : 4)) { reset(); return; } } else other = 0;
     if (!other) keep(v, quad);
     return;
   }
@@ -342,8 +347,9 @@ export async function finish(pic, quad, c) {
   }
   const out = V.warp(pic, pic.width, pic.height, quad);
   pic.width = 0;
+  const flaw = V.flaw(V.small(out, out.width, out.height, 628), ref);
   if (ref) V.relight(out, ref);
-  return V.enhance(out);
+  return Object.assign(V.enhance(out), { flaw });
 }
 async function reference(c) {
   for (const lang of c.it ? ['it', 'en'] : ['en']) {

@@ -17,6 +17,10 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 - **Singola**: la fotocamera riconosce di continuo, comunque sia girata la carta. Quando la cornice diventa verde la carta è già in collezione e compare nella striscia in basso; «Annulla» la toglie. La stessa carta lasciata lì non viene contata due volte: per i doppioni c'è «Un'altra copia».
 - **Multipla**: più carte insieme su un tavolo o in un raccoglitore, dal vivo o da una foto. Nessuno schema: trova da sola quante sono e dove sono, anche storte, di lato o capovolte. Non devono coprirsi.
 - **Da riconoscere meglio**: le carte in dubbio non si perdono. Foto e possibili carte aspettano qui, con un avviso in cima alla Collezione. «Scatta» forza un esito quando il riconoscimento automatico non parte.
+- **Conferme rapide**: le carte in dubbio una dopo l'altra, la tua foto accanto al catalogo. Scorri a destra se è lei, a sinistra per lasciarla a dopo; le alternative sono sotto e l'ultima scelta si annulla.
+- **Ce l'ho?**: riconosce senza aggiungere e dice quante copie hai, quali e quanto vale la carta. Se ti manca, la metti fra i desideri.
+- **Questa pila**: condizione, lingua e versione con cui entrano le prossime carte. La versione scelta vale finché l'app resta aperta.
+- **Riepilogo**: tocca il conteggio nella striscia, o la riga in cima alla Collezione, per vedere carte nuove, doppioni, valore, set avanzati, versioni da scegliere e foto da rifare perché sfocate o con un riflesso.
 - **Riconoscimento**: ogni carta del catalogo ha un'impronta di 128 byte del disegno (`docs/data/art.bin`). L'impronta trova la carta; nome e numero, letti con Tesseract, decidono fra quelle che si somigliano. Tutto sul telefono.
 - **Affidabilità**: una percentuale ricavata da quattro indizi (disegno, distacco dalla seconda, numero, nome). Pesi e soglia, che parte dal 95%, si adattano a conferme e correzioni.
 - **La tua foto**: ritagliata sull'immagine del catalogo e uniformata nella luce, si vede nella scheda della carta. Le icone usano sempre l'immagine del catalogo.

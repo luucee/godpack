@@ -82,5 +82,6 @@ export function learn(id, clues, ok) {
   events = events.filter((e) => e.id !== id).concat({ id, x: clues, ok });
   save();
 }
+export function unlearn(id) { events = events.filter((e) => e.id !== id); save(); }
 export function restore(list) { load(list); save(); }
 export function forget() { events = []; save(); }

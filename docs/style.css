@@ -316,3 +316,32 @@ select{height:40px;border:1px solid var(--line);border-radius:10px;background:va
 .pop{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{from{transform:scale(.3)}}
 .item .new{font:700 11px/16px -apple-system,system-ui,sans-serif;background:var(--blue);color:var(--on-blue);border-radius:8px;padding:0 6px;margin-left:4px;display:inline-block;vertical-align:1px}
 @media (prefers-reduced-motion:reduce){.pop{animation:none}}
+/* scansione: tre modi, pila, «ce l'ho?» */
+.modes button{padding:0 12px;font-size:15px;white-space:nowrap}
+.aid.pile{width:auto;min-width:56px;padding:4px 9px 6px;line-height:1.15}.aid.pile .i{width:22px;height:22px}
+.many .aid.pile{margin-left:auto}
+.cam[data-phase=seen]{--edge:#4fe08f;box-shadow:inset 0 0 0 6px var(--edge)}.cam[data-phase=seen][data-have="1"]{--edge:#9fb4dd}
+.cam[data-phase=seen] .msg{background:var(--edge);color:#06142a}
+.seen .end small{display:block;font-size:14px;color:var(--mute)}.seen .end strong{font-size:18px}
+.chip .i{vertical-align:-3px}
+/* riepilogo */
+.recap{margin-top:0}.recap b{font-size:18px}
+.best{display:flex;width:100%;align-items:center;gap:12px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:12px}
+.best .mid{flex:1;min-width:0}.best b,.best small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.best small{font-size:13px;color:var(--mute)}.best strong{font-size:18px;font-variant-numeric:tabular-nums}
+.prog{display:block;width:100%;min-height:44px;padding:4px 0 8px;text-align:left}.prog>span{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:5px}
+.prog>span b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prog small{color:var(--mute);font-size:13px;white-space:nowrap}
+.prog i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.prog i b{display:block;height:100%;background:var(--up);border-radius:3px}
+#sheet .stats+.btn,#sheet .prog+.btn,#sheet .best+.btn,#sheet .btn+.btn{margin-top:8px}
+.todo.last{background:var(--soft);color:var(--ink)}.todo.last strong{background:var(--blue);color:var(--on-blue)}
+/* conferme una dopo l'altra */
+.duel{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none}.duel .cmp{width:76%;margin:0 auto 6px}.duel img{-webkit-user-drag:none;pointer-events:none}
+.duel .who{text-align:center;margin:0 0 10px}.who b,.who small{display:block}.who b{font-size:19px}.who small{font-size:14px;color:var(--mute)}
+.say{position:absolute;top:30%;padding:8px 18px;border-radius:12px;font:700 24px/1.2 -apple-system,system-ui,sans-serif;color:#fff;opacity:0;transition:opacity .12s;z-index:1;pointer-events:none}
+.say.ok{left:12px;background:#17805a}.say.no{right:12px;background:#4a5672}
+.duel[data-go=ok] .ok,.duel[data-go=no] .no{opacity:1}
+.wrap.mid{justify-content:center;margin-bottom:4px}
+#sheet .duo2 .btn{margin:0}#sheet .btn+.list{margin-top:12px}.duo2{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin:12px 0}#qok{background:#17805a;color:#fff}#qok[disabled]{opacity:.45}
+.others{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;margin:6px -16px 0;padding:0 16px;scrollbar-width:none}.others::-webkit-scrollbar{display:none}
+.others button{flex:none;width:76px;text-align:center}.others .thumb{width:76px}.others small{display:block;font-size:12px;line-height:1.25;color:var(--mute);margin-top:3px}
+.links{display:flex;justify-content:space-around;margin-top:8px}.links button{min-height:44px;padding:0 6px;color:var(--blue);font-size:15px}.links .i{width:18px;height:18px;margin-right:5px;vertical-align:-4px}
+.vrow .mid .wrap{margin-top:6px}
