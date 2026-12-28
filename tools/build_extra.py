@@ -13,7 +13,7 @@ data = pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'data'
 want = {s['id']: [c[0] for c in s['cards']] for s in json.loads((data / 'catalog.json').read_text('utf-8'))['sets']}
 root = pathlib.Path(sys.argv[1]) / 'data'
 names, at, sets = [], {}, {}
-for set_file in root.glob('*/*.ts'):
+for set_file in sorted(root.glob('*/*.ts')):
     sid = parse(set_file.read_text('utf-8')).get('id')
     if sid not in want:
         continue
