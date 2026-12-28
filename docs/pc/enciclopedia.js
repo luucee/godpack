@@ -1,4 +1,5 @@
 // Pagine dell'enciclopedia: stanze d'arte, illustratori, serie, scene unite, storie, colori. Riceve da pc.js i pezzi comuni.
+import * as cl from '../js/classi.js';
 import * as mu from './museo.js';
 import * as st from './story.js';
 import { ARTISTS, ROOMS, COLORS, ERAS, BULBA } from './arte.js';
@@ -133,6 +134,33 @@ export function create(x) {
     longOn('rl', rest);
   }
 
+  /* ---------- classi trasversali ---------- */
+  const pct = (l) => { const n = l.filter(own).length; return `<small>${n ? `Ne hai ${n} su ${l.length.toLocaleString('it-IT')}` : `${plural(l.length, 'carta', 'carte')}, nessuna tua`}</small>${x.bar(n, l.length)}`; };
+  function kinds() {
+    const mine = cl.KEYS.filter((k) => cl.cards(k).some(own)).length;
+    view.innerHTML = `<section><h1>Classi</h1><p class="big">Gruppi di carte che attraversano le espansioni. Ne tocchi ${mine} su ${cl.KEYS.length}; una carta può appartenere a più di una.</p></section>
+      ${cl.GROUPS.map(([g, o]) => `<section><h2>${esc(g)}</h2><div class="arts doors">${Object.keys(o).map((k) => { const l = cl.cards(k), m = l.filter(own); return `<a href="${href('classe', k)}">${fan(m.length > 2 ? byValue(m) : cover(l.filter((c) => !c.reprint)))}<b>${esc(o[k][0])}</b>${pct(l)}</a>`; }).join('')}</div></section>`).join('')}
+      ${src([['Elenchi delle espansioni', 'List of Pokémon Trading Card Game expansions'], ['Pokémon cromatici', 'Shiny Pokémon']])}`;
+  }
+  const kui = { show: 'all', serie: '', n: 60 };
+  function kind(k, keep) {
+    const f = cl.INFO[k];
+    if (!f) return lost();
+    if (!keep) Object.assign(kui, { show: 'all', serie: '', n: 60 });
+    const all = cl.cards(k), series = new Map();
+    for (const c of all) { const e = series.get(c.set.serie) || series.set(c.set.serie, { name: serieOf(c.set), n: 0 }).get(c.set.serie); e.n++; }
+    const l = all.filter((c) => (!kui.serie || c.set.serie === kui.serie) && (kui.show === 'all' || (kui.show === 'own') === own(c))), i = cl.KEYS.indexOf(k), near = [cl.KEYS[i - 1], cl.KEYS[i + 1]], n = all.filter(own).length;
+    const with_ = cl.KEYS.filter((q) => q !== k).map((q) => [q, all.filter((c) => cl.has(c, q)).length]).filter(([, m]) => m > 2).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    view.innerHTML = `<section class="prose"><p><a href="#/classi">Classi</a></p><h1>${esc(f.name)}</h1><p class="big">Ne hai ${n} su ${all.length.toLocaleString('it-IT')}</p>${x.bar(n, all.length)}<p>${esc(f.text)}</p>${with_.length ? `<p class="mute">Si incrociano con ${with_.map(([q, m]) => `<a href="${href('classe', q)}">${esc(cl.INFO[q].name)}</a> (${m})`).join(', ')}.</p>` : ''}</section>
+      <section><div class="filters"><span class="seg">${[['all', 'Tutte'], ['own', 'Possedute'], ['miss', 'Mancanti']].map(([q, t]) => `<button data-s="${q}" aria-pressed="${kui.show === q}">${t}</button>`).join('')}</span>${series.size > 1 ? `<label class="pickr"><span class="sr">Serie</span><select id="serie"><option value="">Ogni serie</option>${[...series].map(([q, e]) => `<option value="${q}" ${kui.serie === q ? 'selected' : ''}>${esc(e.name)} (${e.n})</option>`).join('')}</select></label>` : ''}</div>
+      ${l.length ? wall(l.slice(0, kui.n), (c) => `${esc(c.set.name)} · ${esc(cat.printed(c))}`) : `<p class="mute">${kui.show === 'miss' ? 'Non te ne manca nessuna.' : 'Ancora nessuna fra le tue.'}</p>`}${l.length > kui.n ? `<button class="btn more" id="mk">Mostra altre ${Math.min(120, l.length - kui.n)}</button>` : ''}</section>
+      <nav class="hop">${near[0] ? `<a href="${href('classe', near[0])}">← ${esc(cl.INFO[near[0]].name)}</a>` : '<span></span>'}${near[1] ? `<a href="${href('classe', near[1])}">${esc(cl.INFO[near[1]].name)} →</a>` : ''}</nav>`;
+    const again = (o) => { Object.assign(kui, o); const y = scrollY; kind(k, true); scrollTo(0, y); };
+    view.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => again({ show: b.dataset.s, n: 60 }); });
+    if (view.querySelector('#serie')) view.querySelector('#serie').onchange = (e) => again({ serie: e.target.value, n: 60 });
+    if (view.querySelector('#mk')) view.querySelector('#mk').onclick = () => again({ n: kui.n + 120 });
+  }
+
   /* ---------- aggiunte a carta e Pokémon ---------- */
   const cardScenes = (c) => { const g = mu.scenesOf(c); return g.length ? `<section><h2>${g[0].k === 'unita' ? 'Fa parte di un quadro più grande' : 'La storia continua'}</h2><div class="scenes">${g.map((k) => sceneHtml(k, c)).join('')}</div></section>` : ''; };
   const cardExtra = (c) => {
@@ -146,6 +174,6 @@ export function create(x) {
     const top = [...who].sort((a, b) => b[1] - a[1]).slice(0, 3);
     return l.length > 1 ? `<section><h2>Nel tempo</h2><p class="mute">Una carta per ogni epoca. ${who.size > 1 ? `Lo hanno disegnato in ${who.size}: più spesso ${top.map(([a, q]) => `${byArtist(a)} (${q})`).join(', ')}.` : ''}</p><div class="shelf show">${l.map((c) => tile(c, `<b class="yr">${c.set.date.slice(0, 4)}</b> ${esc(artist(c))}`)).join('')}</div></section>` : '';
   };
-  const search = (has) => [...ROOMS.filter((r) => has(r.t)).map((r) => [href('stanza', r.id), r.t, 'Stanza d’arte']), ...COLORS.filter((k) => has(k.t)).map((k) => [href('colore', k.id), k.t, 'Per colore']), ...eras().filter((e) => has(e.name)).map((e) => [href('serie', e.id), e.name, 'Serie']), ...KIND.filter(has).map((k) => [href('illustratori', k), k, 'Tecnica'])].slice(0, 5);
-  return { pages: { arte: hub, stanza: room, colore: color, unite: joined, racconti: tales, serie: era, illustratori: artistList, illustratore: oneArtist }, setExtra, setSource, setScenes, cardScenes, cardExtra, pokemonExtra, search };
+  const search = (has) => [...cl.KEYS.filter((k) => has(cl.INFO[k].name)).map((k) => [href('classe', k), cl.INFO[k].name, 'Classe']), ...ROOMS.filter((r) => has(r.t)).map((r) => [href('stanza', r.id), r.t, 'Stanza d’arte']), ...COLORS.filter((k) => has(k.t)).map((k) => [href('colore', k.id), k.t, 'Per colore']), ...eras().filter((e) => has(e.name)).map((e) => [href('serie', e.id), e.name, 'Serie']), ...KIND.filter(has).map((k) => [href('illustratori', k), k, 'Tecnica'])].slice(0, 5);
+  return { pages: { arte: hub, stanza: room, colore: color, unite: joined, racconti: tales, serie: era, illustratori: artistList, illustratore: oneArtist, classi: kinds, classe: (k) => kind(k) }, setExtra, setSource, setScenes, cardScenes, cardExtra, pokemonExtra, search };
 }

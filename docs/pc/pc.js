@@ -6,6 +6,11 @@ import { icon } from '../js/icons.js';
 import { lineChart } from '../js/chart.js';
 import { norm } from '../js/match.js';
 import { VERSION } from '../js/version.js';
+import * as cl from '../js/classi.js';
+import * as dati from '../js/dati.js';
+import { artist, dex, artistCards, dexCards } from '../js/dati.js';
+import * as net from '../js/dettagli.js';
+import { TINT, ty, rules } from '../js/testo.js';
 import * as st from './story.js';
 import * as mu from './museo.js';
 import { create } from './enciclopedia.js';
@@ -44,34 +49,16 @@ const pieces = (rs) => rs.reduce((s, r) => s + r.it.qty, 0);
 const trend = (r) => { const q = quote(r); return r.it.manual == null && q && q.avg30 && q.trend ? q.trend / q.avg30 - 1 : 0; };
 
 /* ---------- dati aggiuntivi ---------- */
-let names = [], more = new Map(), dexData = null, enc = null;
-const artist = (c) => names[more.get(c)[0]] || '', dex = (c) => more.get(c).slice(1);
-const artistCards = new Map(), dexCards = new Map();
+let dexData = null, enc = null;
 async function loadExtra() {
   const get = async (f, raw) => { const r = await fetch(`../data/${f}`); if (!r.ok) throw new Error('dati non disponibili'); return raw ? new Uint8Array(await r.arrayBuffer()) : r.json(); };
-  const [x, d, m, k] = await Promise.all([get('extra.json'), get('pokedex.json'), get('museo.json'), get('colori.bin', true)]);
-  names = x.names; dexData = d;
-  for (const s of cat.sets) s.cards.forEach((c, i) => {
-    const r = x.sets[s.id][i]; more.set(c, Array.isArray(r) ? r : [r]);
-    const a = artist(c);
-    if (a) (artistCards.get(a) || artistCards.set(a, []).get(a)).push(c);
-    for (const n of dex(c)) (dexCards.get(n) || dexCards.set(n, []).get(n)).push(c);
-  });
+  const [m, k] = await Promise.all([get('museo.json'), get('colori.bin', true), dati.load()]);
+  dexData = dati.dexData;
   st.prepare(cat.sets, { artist, dex }); mu.prepare(cat.cards, k, m);
   enc = create({ view, esc, plural, href, pic, tile, wall, cat, artist, dex, artistCards, dexCards, dexData, setMark, bar, artwork, lost, byValue, own: (c) => open.own.has(c.id) });
 }
-const REGION = [['alola', /di Alola|^Alolan /], ['galar', /di Galar|^Galarian /], ['hisui', /di Hisui|^Hisuian /], ['paldea', /di Paldea|^Paldean /]];
-const form = (n, c) => { const p = dexData.species[n], g = c && REGION.find(([, re]) => re.test(c.name)); return g && p.reg && p.reg[g[0]] ? { b: p.reg[g[0]], label: `forma di ${g[0][0].toUpperCase()}${g[0].slice(1)}` } : { b: p.b, label: '' }; };
-const artwork = (id) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
-const cache = new Map();
-const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch((e) => { cache.delete(k); throw e; })); return cache.get(k); };
-const json = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${r.status}`); return r.json(); };
-const details = (c) => once(c.id, () => json(`https://api.tcgdex.net/v2/${c.it ? 'it' : 'en'}/cards/${encodeURIComponent(c.id)}`));
-const flavor = (n) => once(`dex${n}`, async () => {
-  const d = await json(`https://raw.githubusercontent.com/PokeAPI/api-data/master/data/api/v2/pokemon-species/${n}/index.json`), seen = new Map();
-  for (const f of d.flavor_text_entries) if (f.language.name === 'it') { const t = f.flavor_text.replace(/\s+/g, ' ').trim(), v = dexData.versions[f.version.name] || f.version.name; seen.set(t, seen.has(t) ? `${seen.get(t)}, ${v}` : v); }
-  return [...seen];
-});
+const form = (n, c) => net.form(dexData, n, c), artwork = net.artwork, line = (n) => net.line(dexData, n);
+const flavor = (n) => net.flavor(n, dexData.versions), details = net.details;
 
 /* ---------- pezzi di pagina ---------- */
 // Immagine italiana, poi inglese, poi la tua foto; se manca tutto resta il nome.
@@ -116,15 +103,15 @@ function home() {
   tilt();
 }
 
-const ui = { sort: 'value', set: '', rarity: '', artist: '', mode: 'grid', lim: 120 };
+const ui = { sort: 'value', set: '', rarity: '', artist: '', kind: '', mode: 'grid', lim: 120 };
 function cards() {
   const uniq = (f) => [...new Set(open.rows.map((r) => f(r.card)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
   const sel = (k, all, l) => `<label class="pickr"><span class="sr">${all}</span><select data-f="${k}"><option value="">${all}</option>${l.map((x) => `<option ${ui[k] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
   const SORT = { value: 'Valore', added: 'Più recenti', name: 'Nome', set: 'Espansione e numero', trend: 'Variazione' };
   const by = { value: (a, b) => price(b) - price(a), added: (a, b) => (a.it.added < b.it.added ? 1 : -1), name: (a, b) => a.card.name.localeCompare(b.card.name, 'it'), trend: (a, b) => trend(b) - trend(a), set: (a, b) => (a.card.set === b.card.set ? a.card.set.cards.indexOf(a.card) - b.card.set.cards.indexOf(b.card) : a.card.set.date < b.card.set.date ? 1 : -1) };
-  const l = open.rows.filter((r) => (!ui.set || r.card.set.name === ui.set) && (!ui.rarity || rar(r.card) === ui.rarity) && (!ui.artist || artist(r.card) === ui.artist)).sort(by[ui.sort]), cut = l.slice(0, ui.lim);
+  const l = open.rows.filter((r) => (!ui.set || r.card.set.name === ui.set) && (!ui.rarity || rar(r.card) === ui.rarity) && (!ui.artist || artist(r.card) === ui.artist) && (!ui.kind || cl.has(r.card, ui.kind))).sort(by[ui.sort]), cut = l.slice(0, ui.lim);
   view.innerHTML = `<section><h1>Le tue carte</h1><p class="big">${plural(pieces(l), 'carta', 'carte')}, ${eur(total(l))}</p>
-    <div class="filters">${sel('set', 'Ogni espansione', uniq((c) => c.set.name))}${sel('rarity', 'Ogni rarità', uniq(rar))}${sel('artist', 'Ogni illustratore', uniq(artist))}<label class="pickr">Ordina per <select data-f="sort">${Object.entries(SORT).map(([k, t]) => `<option value="${k}" ${ui.sort === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="filters">${sel('set', 'Ogni espansione', uniq((c) => c.set.name))}${sel('rarity', 'Ogni rarità', uniq(rar))}${sel('artist', 'Ogni illustratore', uniq(artist))}<label class="pickr"><span class="sr">Classe</span><select data-f="kind"><option value="">Ogni classe</option>${cl.KEYS.filter((k) => open.rows.some((r) => cl.has(r.card, k))).map((k) => `<option value="${k}" ${ui.kind === k ? 'selected' : ''}>${esc(cl.INFO[k].name)}</option>`).join('')}</select></label><label class="pickr">Ordina per <select data-f="sort">${Object.entries(SORT).map(([k, t]) => `<option value="${k}" ${ui.sort === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <span class="seg"><button data-mode="grid" aria-pressed="${ui.mode === 'grid'}">${icon('all')}Immagini</button><button data-mode="table" aria-pressed="${ui.mode === 'table'}">${icon('table')}Tabella</button></span></div>
     ${!l.length ? '<p class="mute">Nessuna carta con questi filtri.</p>' : ui.mode === 'grid' ? `<div class="wall">${cut.map((r) => tile(r.card, `${esc(r.card.set.name)}${price(r) ? ` · ${eur(price(r))}` : ''}`)).join('')}</div>`
     : `<div class="scroll"><table class="table"><thead><tr><th>Carta</th><th>Espansione</th><th>N.</th><th>Rarità</th><th>Versione</th><th>Stato</th><th class="num">Copie</th><th class="num">Prezzo</th><th class="num">30 giorni</th></tr></thead><tbody>${cut.map((r) => `<tr><td><a href="${href('carta', r.card.id)}">${esc(r.card.name)}</a></td><td><a href="${href('espansione', r.card.set.id)}">${esc(r.card.set.name)}</a></td><td>${esc(cat.printed(r.card))}</td><td>${esc(rar(r.card))}</td><td>${esc(cat.variantLabel(r.v.key))}</td><td>${r.it.cond} · ${r.it.lang}</td><td class="num">${r.it.qty}</td><td class="num">${price(r) ? eur(price(r)) : 'n.d.'}</td><td class="num">${change(trend(r)) || '–'}</td></tr>`).join('')}</tbody></table></div>`}
@@ -168,12 +155,6 @@ function dexList() {
 }
 const STATS = ['PS', 'Attacco', 'Difesa', 'Att. speciale', 'Dif. speciale', 'Velocità'];
 const it1 = (n) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 });
-function line(n) { // linea evolutiva completa
-  const S = dexData.species; let root = n;
-  while (S[root].from && S[S[root].from]) root = S[root].from;
-  const walk = (k) => [k, ...Object.keys(S).filter((x) => S[x].from === +k).flatMap(walk)];
-  return walk(root).map(Number);
-}
 function pokemonHtml(n, c, full) {
   const p = dexData.species[n];
   if (!p) return '';
@@ -197,15 +178,6 @@ function pokemon(n) {
   fillFlavor();
 }
 
-const TINT = { Erba: '#3f8f4f', Fuoco: '#c8502b', Acqua: '#2f7fc4', Lampo: '#c79a10', Psico: '#8a4f9e', Lotta: '#a9592f', Oscurità: '#2f4a55', Metallo: '#6d7b86', Folletto: '#c25a86', Drago: '#8b7a2a', Incolore: '#7c7a74' };
-const EN = { Grass: 'Erba', Fire: 'Fuoco', Water: 'Acqua', Lightning: 'Lampo', Psychic: 'Psico', Fighting: 'Lotta', Darkness: 'Oscurità', Metal: 'Metallo', Fairy: 'Folletto', Dragon: 'Drago', Colorless: 'Incolore' };
-const ty = (t) => EN[t] || t;
-const cost = (l) => (l || []).map((t) => `<i class="en" style="background:${TINT[ty(t)] || '#777'}" title="${esc(ty(t))}">${esc(ty(t)[0])}</i>`).join('');
-function rules(d) {
-  const row = (t, l) => (l && l.length ? `<div><dt>${t}</dt><dd>${l.map((x) => `${esc(ty(x.type))} ${esc(x.value || '')}`).join(', ')}</dd></div>` : '');
-  return `${(d.abilities || []).map((a) => `<div class="move"><h3>${esc(a.name || '')} <small>${esc(a.type || 'Abilità')}</small></h3><p>${esc(a.effect || '')}</p></div>`).join('')}${(d.attacks || []).map((a) => `<div class="move"><h3>${cost(a.cost)}${esc(a.name || '')}${a.damage ? `<b>${esc(a.damage)}</b>` : ''}</h3>${a.effect ? `<p>${esc(a.effect)}</p>` : ''}</div>`).join('')}${d.effect ? `<p>${esc(d.effect)}</p>` : ''}${d.description ? `<p class="mute">${esc(d.description)}</p>` : ''}
-    <dl class="facts">${d.hp ? `<div><dt>PS</dt><dd>${d.hp}</dd></div>` : ''}${d.types ? `<div><dt>Tipo</dt><dd>${d.types.map((t) => esc(ty(t))).join(', ')}</dd></div>` : ''}${d.stage ? `<div><dt>Fase</dt><dd>${esc(d.stage)}${d.evolveFrom ? `, da ${esc(d.evolveFrom)}` : ''}</dd></div>` : ''}${row('Debolezza', d.weaknesses)}${row('Resistenza', d.resistances)}${d.retreat != null ? `<div><dt>Ritirata</dt><dd>${d.retreat}</dd></div>` : ''}</dl>`;
-}
 let turn = 0;
 function oneCard(id) {
   const c = cat.byId.get(id), me = ++turn;
@@ -213,8 +185,9 @@ function oneCard(id) {
   const mine = open.rows.filter((r) => r.card === c), a = artist(c), shot = mine.find((r) => r.it.photo && open.has(r.it.photo)), wished = (open.data.wish || []).some((w) => w.cid === id), i = c.set.cards.indexOf(c), near = [c.set.cards[i - 1], c.set.cards[i + 1]];
   view.innerHTML = `<article class="card"><div class="stage"><nav class="hop">${near[0] ? `<a href="${href('carta', near[0].id)}">← ${esc(near[0].num)}</a>` : '<span></span>'}${near[1] ? `<a href="${href('carta', near[1].id)}">${esc(near[1].num)} →</a>` : ''}</nav><span class="tilt" id="face">${pic(c, 'high', true)}</span>${shot ? '<span class="seg"><button data-w="cat" aria-pressed="true">Catalogo</button><button data-w="me" aria-pressed="false">La mia</button></span>' : ''}</div>
     <div class="info"><h1>${esc(c.name)}</h1><p class="big"><a href="${href('espansione', c.set.id)}">${esc(c.set.name)}</a> · ${esc(cat.printed(c))} · ${esc(rar(c))}</p>
+      ${cl.of(c).length ? `<p class="tags">${cl.of(c).map((k) => `<a href="${href('classe', k)}" title="${esc(cl.INFO[k].text)}">${esc(cl.INFO[k].name)}</a>`).join('')}</p>` : ''}
       <div id="money"></div>
-      ${mine.length ? `<h2>${mine.length > 1 || mine[0].it.qty > 1 ? 'Le tue copie' : 'La tua copia'}</h2><ul class="copies">${mine.map((r) => `<li><b>${r.it.qty > 1 ? `${r.it.qty} × ` : ''}${esc(cat.variantLabel(r.v.key))}</b> ${COND[r.it.cond] || ''}, ${(LANG[r.it.lang] || '').toLowerCase()}, aggiunta il ${dateOf(r.it.added)}${r.it.buy != null ? `, pagata ${eur(r.it.buy)}` : ''}${r.it.note ? `<br><span class="mute">${esc(r.it.note)}</span>` : ''}</li>`).join('')}</ul>` : `<p class="note">${wished ? 'È nei tuoi desideri.' : 'Non è nella tua collezione.'}</p>`}
+      ${mine.length ? `<h2>${mine.length > 1 || mine[0].it.qty > 1 ? 'Le tue copie' : 'La tua copia'}</h2><ul class="copies">${mine.map((r) => `<li><b>${r.it.qty > 1 ? `${r.it.qty} × ` : ''}${esc(cat.variantLabel(r.v.key))}</b> ${COND[r.it.cond] || ''}, ${(LANG[r.it.lang] || '').toLowerCase()}, aggiunta il ${dateOf(r.it.added)}${r.it.buy != null ? `, pagata ${eur(r.it.buy)}` : ''}${r.it.note ? `<br><span class="mute">${esc(r.it.note)}</span>` : ''}</li>`).join('')}</ul>` : `<p class="note">${wished ? 'Ti manca, ma è nei tuoi desideri.' : 'Non è nella tua collezione.'}</p>`}
       <div id="rules"><p class="mute">Leggo il testo della carta…</p></div></div></article>${enc.cardScenes(c)}
     ${dex(c).map((n) => `<section>${pokemonHtml(n, c)}</section>`).join('')}
     <div class="cols two">${a ? `<section><h2>Illustrata da <a class="plain" href="${href('illustratore', a)}">${esc(a)}</a></h2>${(() => { const o = artistCards.get(a).filter((x) => x !== c), k = [...o.filter((x) => open.own.has(x.id)), ...o.filter((x) => !open.own.has(x.id))].slice(0, 5); return k.length ? `<div class="shelf show">${k.map((x) => tile(x)).join('')}</div>` : '<p class="mute">È la sua unica carta nel catalogo.</p>'; })()}</section>` : ''}
@@ -279,8 +252,8 @@ async function use(b) {
 }
 
 /* ---------- cornice e navigazione ---------- */
-const NAV = [['', 'Panoramica'], ['carte', 'Carte'], ['espansioni', 'Espansioni'], ['pokedex', 'Pokédex'], ['illustratori', 'Illustratori'], ['arte', 'Arte']];
-const PARENT = { carta: 'carte', espansione: 'espansioni', pokemon: 'pokedex', illustratore: 'illustratori', stanza: 'arte', colore: 'arte', unite: 'arte', racconti: 'arte', serie: 'arte' };
+const NAV = [['', 'Panoramica'], ['carte', 'Carte'], ['espansioni', 'Espansioni'], ['classi', 'Classi'], ['pokedex', 'Pokédex'], ['illustratori', 'Illustratori'], ['arte', 'Arte']];
+const PARENT = { carta: 'carte', espansione: 'espansioni', classe: 'classi', pokemon: 'pokedex', illustratore: 'illustratori', stanza: 'arte', colore: 'arte', unite: 'arte', racconti: 'arte', serie: 'arte' };
 function top(page = '') {
   $('#nav').innerHTML = open ? NAV.map(([k, t]) => `<a href="#/${k}" ${k === (PARENT[page] || page) ? 'aria-current="page"' : ''}>${t}</a>`).join('') : '';
   $('.find').hidden = !open;

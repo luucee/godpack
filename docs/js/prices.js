@@ -64,8 +64,10 @@ export function quote(card, v) {
   if (suf === undefined) return null;
   const q = { d: p.last.d, shared: !v.cm };
   for (const f of FIELDS) q[f] = p.last[f + suf] || 0;
+  // A volte la tendenza della fonte è palesemente sbagliata (0,02 € con una media di 192 €): vale la media.
+  if (q.trend && q.avg7 && q.trend < q.avg7 / 20 && q.trend < q.low) q.trend = q.avg7;
   q.value = q.trend || q.avg30;
-  q.hist = p.hist.map((h) => ({ d: h.d, v: suf ? h.h : h.t })).filter((h) => h.v > 0);
+  q.hist = p.hist.map((h) => ({ d: h.d, v: suf ? h.h : h.t })).filter((h) => h.v > q.value / 100);
   return q;
 }
 

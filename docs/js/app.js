@@ -10,6 +10,9 @@ import * as multi from './multi.js';
 import * as trust from './trust.js';
 import * as sync from './sync.js';
 import * as pile from './pile.js';
+import * as cl from './classi.js';
+import * as dati from './dati.js';
+import * as scheda from './scheda.js';
 import { parseRepo, newRepoUrl, newTokenUrl } from './github.js';
 import { icon } from './icons.js';
 import { VERSION, DATE } from './version.js';
@@ -21,7 +24,7 @@ const PC = true; // dal computer lo stesso indirizzo apre il sito di consultazio
 const view = document.getElementById('view'), sheet = document.getElementById('sheet'), shade = document.getElementById('shade');
 const items = new Map(), wish = new Map();
 let days = [], tab = 'home', openSet = null, busy = '', limit = 80;
-const ui = { q: '', sort: 'added', filter: 'all', grid: localStorage.getItem('grid') === '1', setQ: '', missing: 'all' };
+const ui = { q: '', sort: 'added', filter: 'all', grid: localStorage.getItem('grid') === '1', setQ: '', missing: 'all', kind: '', sets: 'sets' };
 const COND = { MT: 'Mint', NM: 'Near Mint', EX: 'Excellent', GD: 'Good', LP: 'Light Played', PL: 'Played', PO: 'Poor' };
 const LANG = { IT: 'Italiano', EN: 'Inglese', JP: 'Giapponese', FR: 'Francese', DE: 'Tedesco', ES: 'Spagnolo' };
 
@@ -142,6 +145,7 @@ function filtered() {
   const per = {};
   rs.forEach((r) => { per[r.card.id] = (per[r.card.id] || 0) + r.it.qty; });
   const ch = (r) => (r.q && r.q.avg30 && r.q.trend ? r.q.trend / r.q.avg30 : 1);
+  if (ui.kind) rs = rs.filter((r) => cl.has(r.card, ui.kind));
   if (ui.filter === 'dup') rs = rs.filter((r) => per[r.card.id] > 1);
   if (ui.filter === 'holo') rs = rs.filter((r) => !r.v.key.startsWith('normal'));
   if (ui.filter === 'check') rs = rs.filter((r) => r.it.chk);
@@ -171,6 +175,13 @@ function listHtml() {
     : `<div class="list">${cut.map(itemRow).join('')}</div>`)
     + (rs.length > limit ? `<div class="empty"><button class="btn alt" data-act="morerows">Mostra altre ${Math.min(80, rs.length - limit)}</button></div>` : '');
 }
+// Le classi di cui hai almeno una carta.
+function kindPick() {
+  const mine = [...owned().keys()].map((id) => cat.byId.get(id)).filter(Boolean), n = new Map();
+  for (const c of mine) for (const k of cl.of(c)) n.set(k, (n.get(k) || 0) + 1);
+  if (ui.kind && !n.has(ui.kind)) ui.kind = '';
+  return n.size ? `<select id="kind" aria-label="Classe"><option value="">Ogni classe</option>${cl.KEYS.filter((k) => n.has(k)).map((k) => `<option value="${k}" ${ui.kind === k ? 'selected' : ''}>${esc(cl.INFO[k].name)} (${n.get(k)})</option>`).join('')}</select>` : '';
+}
 function home() {
   if (!items.size && !wish.size) {
     view.innerHTML = `${hero(totals([]))}<div id="todo">${todoHtml()}</div><div class="empty">${icon('book')}<h2>Il raccoglitore è vuoto</h2><p>Inquadra la prima carta: la riconosco tra ${cat.cards.length.toLocaleString('it-IT')} carte.</p><button class="btn" data-tab="scan">${icon('camera')}Scansiona una carta</button><button class="btn alt" data-act="search">${icon('find')}Cerca per nome</button></div>`;
@@ -179,15 +190,24 @@ function home() {
   view.innerHTML = `${hero(totals(rows()))}<div id="todo">${todoHtml()}</div><div class="tools"><div class="row"><label class="seek">${icon('find')}<input class="search" id="q" type="search" placeholder="Cerca nella collezione" aria-label="Cerca nella collezione" value="${esc(ui.q)}" autocomplete="off"></label>
     <button class="sq" data-act="grid" aria-label="${ui.grid ? 'Mostra come elenco' : 'Mostra come griglia'}">${icon(ui.grid ? 'list' : 'all')}</button></div>
     <div class="chips">${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" data-act="filter" data-id="${k}" aria-pressed="${ui.filter === k}">${icon(FICON[k])}${v}</button>`).join('')}</div>
-    ${ui.filter === 'wish' ? '' : `<div class="row sorter">${icon('sort')}<select id="sort" aria-label="Ordina">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${ui.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`}</div>
+    ${ui.filter === 'wish' ? '' : `<div class="row sorter">${icon('sort')}<select id="sort" aria-label="Ordina">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${ui.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${kindPick()}</div>`}</div>
     <div id="rows">${listHtml()}</div>`;
   view.querySelector('#q').oninput = (e) => { ui.q = e.target.value; limit = 80; view.querySelector('#rows').innerHTML = listHtml(); };
   const s = view.querySelector('#sort');
   if (s) s.onchange = () => { ui.sort = s.value; view.querySelector('#rows').innerHTML = listHtml(); };
+  const k = view.querySelector('#kind');
+  if (k) k.onchange = () => { ui.kind = k.value; limit = 80; view.querySelector('#rows').innerHTML = listHtml(); };
 }
 
 function owned() { const m = new Map(); for (const i of items.values()) m.set(i.cid, (m.get(i.cid) || 0) + i.qty); return m; }
+const setTabs = () => `<div class="seg" style="margin:0 16px 4px" role="group" aria-label="Raggruppa per">${[['sets', 'Espansioni'], ['kinds', 'Classi']].map(([k, t]) => `<button data-act="setsby" data-id="${k}" aria-pressed="${ui.sets === k}">${t}</button>`).join('')}</div>`;
+const kindSet = (k) => ({ kind: k, name: cl.INFO[k].name, cards: cl.cards(k) });
+function kindList() {
+  const own = owned();
+  view.innerHTML = `<div class="title"><h1>Set</h1></div>${setTabs()}${cl.ready() ? cl.GROUPS.map(([g, o]) => `<h2 class="group">${esc(g)}</h2><div class="list">${Object.keys(o).map((k) => { const l = cl.cards(k), n = l.filter((c) => own.has(c.id)).length; return `<button class="item" data-act="kind" data-id="${k}"><span class="mid"><b>${esc(o[k][0])}</b><small class="two-l">${esc(o[k][1])}</small>${n ? `<div class="bar"><i style="width:${(n / l.length) * 100}%"></i></div>` : ''}</span><span class="end">${n}<span class="mute"> / ${l.length.toLocaleString('it-IT')}</span></span></button>`; }).join('')}</div>`).join('') : '<div class="empty"><p>Leggo le classi…</p></div>'}`;
+}
 function setList() {
+  if (ui.sets === 'kinds') return kindList();
   const own = owned(), count = new Map();
   for (const id of own.keys()) { const c = cat.byId.get(id); if (c) count.set(c.set, (count.get(c.set) || 0) + 1); }
   const html = () => {
@@ -195,19 +215,19 @@ function setList() {
     const list = cat.sets.filter((s) => !q || norm(`${s.name} ${s.code} ${s.serieName}`).includes(q)).sort((a, b) => (count.has(b) ? 1 : 0) - (count.has(a) ? 1 : 0));
     return list.length ? list.map((s) => { const n = count.get(s) || 0; return `<button class="item" data-act="set" data-id="${esc(s.id)}"><span class="mid"><b>${esc(s.name)}</b><small>${esc(s.serieName)} · ${s.date.slice(0, 4)}${s.code ? ` · ${esc(s.code)}` : ''}</small>${n ? `<div class="bar"><i style="width:${(n / s.cards.length) * 100}%"></i></div>` : ''}</span><span class="end">${n}<span class="mute"> / ${s.cards.length}</span></span></button>`; }).join('') : '<div class="empty"><p>Nessun set trovato.</p></div>';
   };
-  view.innerHTML = `<div class="title"><h1>Set</h1></div><div class="tools"><label class="seek">${icon('find')}<input class="search" type="search" placeholder="Nome o sigla del set" aria-label="Cerca un set" value="${esc(ui.setQ)}" autocomplete="off"></label></div><div class="list">${html()}</div>`;
+  view.innerHTML = `<div class="title"><h1>Set</h1></div>${setTabs()}<div class="tools"><label class="seek">${icon('find')}<input class="search" type="search" placeholder="Nome o sigla del set" aria-label="Cerca un set" value="${esc(ui.setQ)}" autocomplete="off"></label></div><div class="list">${html()}</div>`;
   view.querySelector('input').oninput = (e) => { ui.setQ = e.target.value; view.querySelector('.list').innerHTML = html(); };
 }
 function oneSet() {
-  const s = openSet, own = owned(), n = s.cards.filter((c) => own.has(c.id)).length;
-  const list = s.cards.filter((c) => ui.missing === 'all' || (ui.missing === 'own') === own.has(c.id));
-  view.innerHTML = `<div class="title" style="padding-bottom:0"><button class="back" data-act="sets">‹ Set</button></div>
-    <div style="padding:0 16px"><h1 style="font-size:24px">${esc(s.name)}</h1><p class="mute">${n} di ${s.cards.length} carte · ${n && n / s.cards.length < 0.01 ? 'meno dell’1' : Math.floor((n / s.cards.length) * 100)}%</p><div class="bar"><i style="width:${(n / s.cards.length) * 100}%"></i></div></div>
+  const s = openSet, own = owned(), n = s.cards.filter((c) => own.has(c.id)).length, tot = s.cards.length.toLocaleString('it-IT');
+  const list = s.cards.filter((c) => ui.missing === 'all' || (ui.missing === 'own') === own.has(c.id)), cut = s.kind ? list.slice(0, Math.ceil(limit / 3) * 3) : list;
+  view.innerHTML = `<div class="title" style="padding-bottom:0"><button class="back" data-act="sets">‹ ${s.kind ? 'Classi' : 'Set'}</button></div>
+    <div style="padding:0 16px"><h1 style="font-size:24px">${esc(s.name)}</h1><p class="mute">${n} di ${tot} carte · ${n && n / s.cards.length < 0.01 ? 'meno dell’1' : Math.floor((n / s.cards.length) * 100)}%</p><div class="bar"><i style="width:${(n / s.cards.length) * 100}%"></i></div>${s.kind ? `<p style="margin-top:10px;font-size:15px">${esc(cl.INFO[s.kind].text)}</p>` : ''}</div>
     <div class="chips" style="margin:12px 0 0">${[['all', 'Tutte'], ['miss', 'Mancanti'], ['own', 'Possedute']].map(([k, l]) => `<button class="chip" data-act="missing" data-id="${k}" aria-pressed="${ui.missing === k}">${l}</button>`).join('')}</div>
-    ${list.length ? `<div class="grid">${list.map((c) => cell(c, own.get(c.id) || 0, esc(cat.printed(c)))).join('')}</div>` : `<div class="empty"><p>${ui.missing === 'own' ? 'Non hai ancora carte di questo set.' : 'Set completo!'}</p></div>`}`;
+    ${list.length ? `<div class="grid">${cut.map((c) => cell(c, own.get(c.id) || 0, `${s.kind ? `${esc(c.set.code || c.set.name)} ` : ''}${esc(cat.printed(c))}`)).join('')}</div>${list.length > cut.length ? `<div class="empty"><button class="btn alt" data-act="morerows">Mostra altre ${Math.min(80, list.length - cut.length)}</button></div>` : ''}` : `<div class="empty"><p>${ui.missing === 'own' ? `Non hai ancora carte di questo ${s.kind ? 'tipo' : 'set'}.` : s.kind ? 'Le hai tutte!' : 'Set completo!'}</p></div>`}`;
 }
 
-let mode = localStorage.getItem('mode') || (localStorage.getItem('many') === '1' ? 'many' : 'one'); // one, many (più carte insieme), check («Ce l'ho?»)
+let mode = localStorage.getItem('mode') || (localStorage.getItem('many') === '1' ? 'many' : 'one'); // one, many (più carte insieme), check («Che carta è?»: riconosce e mostra tutto, senza aggiungere)
 let many = mode === 'many';
 let attach = null, pick = null, lastAdd = null; // attach: voce della collezione a cui stai facendo la foto
 const recent = [], feed = []; // recent: aggiunte in questa sessione; feed: tutte le scansionate, anche quelle in dubbio
@@ -244,7 +264,7 @@ function panel(phase, card, list) {
   if (!box) return;
   box.dataset.guess = '';
   if (phase === 'search' && mode === 'check' && !attach && box.querySelector('.seen')) return; // la risposta resta finché non inquadri un'altra carta
-  if (phase === 'search') { pick = null; box.innerHTML = attach ? '<p class="hint"><b>Rifai la foto</b><br>Inquadra la stessa carta</p>' : mode === 'check' ? '<p class="hint"><b>Inquadra una carta</b><br>Ti dico se ce l’hai, senza aggiungerla</p>' : '<p class="hint"><b>Metti la carta nella cornice</b><br>Quando diventa verde è già in collezione</p>'; return; }
+  if (phase === 'search') { pick = null; box.innerHTML = attach ? '<p class="hint"><b>Rifai la foto</b><br>Inquadra la stessa carta</p>' : mode === 'check' ? '<p class="hint"><b>Inquadra una carta</b><br>Ti dico tutto, e se ce l’hai già</p>' : '<p class="hint"><b>Metti la carta nella cornice</b><br>Quando diventa verde è già in collezione</p>'; return; }
   if (phase === 'read') { pick = null; box.innerHTML = '<p class="hint"><b>La riconosco…</b><br>La confronto con 21.000 carte</p>'; return; }
   if (phase === 'choose') {
     pick = null;
@@ -252,7 +272,7 @@ function panel(phase, card, list) {
     return;
   }
   if (phase === 'ok') { box.innerHTML = row3(thumb(card), `<b>${esc(card.name)}</b><small>${esc(card.set.name)} · ${esc(cat.printed(card))}</small>`); return; }
-  if (phase === 'seen') return seenPanel(box, card);
+  if (phase === 'seen') return seenPanel(box, card, true);
   const it = pick && pick.item && items.get(pick.item), n = owned().get(card.id) || 0, v = cat.variantOf(card, it ? it.v : ''), q = pr.quote(card, v);
   const price = q ? eur(q.value) : pr.stale(card, v) && navigator.onLine ? '…' : 'n.d.', text = (t) => `<b>${esc(card.name)}</b><small>${esc(card.set.name)} · ${esc(cat.printed(card))}</small><small>${t}</small>`;
   if (phase === 'again') { box.innerHTML = row3(thumb(card), text(`Già aggiunta${n > 1 ? ` · ne hai ${n}` : ''}`), `<button class="more" data-act="onemore">${icon('plus')}Un’altra copia</button>`); return; }
@@ -263,14 +283,21 @@ function panel(phase, card, list) {
     pr.fetchCard(card).catch(() => {}).then(() => { if (scan.current() === card && pick && pick.card === card) panel('added', card, []); snapshot(); });
   }
 }
-// «Ce l'ho?»: quante copie hai e quali; se ti manca, la puoi mettere fra i desideri.
-function seenPanel(box, card) {
+// «Che carta è?»: si apre la scheda completa; qui sotto resta la risposta in breve, finché non inquadri un'altra carta.
+const mineOf = (card) => rows().filter((r) => r.card === card).map((r) => `${r.it.qty > 1 ? `${r.it.qty} × ` : ''}${cat.variantLabel(r.v.key)}, ${r.it.cond}, ${LANG[r.it.lang] || r.it.lang}`);
+let looked = null; // ultima scheda chiusa: se la stessa carta torna subito davanti, non la riapre
+function seenPanel(box, card, open = false) {
   pick = { card };
-  const l = rows().filter((r) => r.card === card), n = l.reduce((t, r) => t + r.it.qty, 0), v = card.variants[0], q = pr.quote(card, v), s = card.set, got = owned(), have = s.cards.filter((c) => got.get(c.id)).length;
-  const what = n ? l.map((r) => `${r.it.qty > 1 ? `${r.it.qty} × ` : ''}${cat.variantLabel(r.v.key)} ${r.it.cond}`).join(', ') : `Del set ne hai ${have} su ${s.cards.length}`;
-  box.innerHTML = `<div class="seen">${row3(thumb(card).replace(' loading="lazy"', ''), `<b>${esc(card.name)}</b><small>${esc(cat.printed(card))} · ${esc(s.name)}</small><small>${esc(what)}</small>`, `<strong class="${n ? '' : 'yes'}">${n ? `Ne hai ${n}` : 'Ti manca'}</strong><small>${q ? eur(q.value) : pr.stale(card, v) && navigator.onLine ? '…' : 'n.d.'}</small>`, 'done')}
-    <div class="vers"><button data-act="keepit">${icon('plus')}${n ? 'Aggiungi un’altra copia' : 'Aggiungi'}</button>${n ? '' : `<button data-act="wishit" aria-pressed="${wish.has(card.id)}">${icon('heart')}${wish.has(card.id) ? 'Nei desideri' : 'Desideri'}</button>`}</div></div>`;
-  if (navigator.onLine && pr.stale(card, v) && !card.asked) { card.asked = true; pr.fetchCard(card).catch(() => {}).then(() => { if (pick && pick.card === card && !pick.item && view.contains(box) && box.querySelector('.seen')) seenPanel(box, card); }); }
+  const own = owned(), n = own.get(card.id) || 0, q = pr.quote(card, card.variants[0]);
+  box.innerHTML = `<div class="seen">${row3(thumb(card).replace(' loading="lazy"', ''), `<b>${esc(card.name)}</b><small>${esc(cat.printed(card))} · ${esc(card.set.name)}</small>${scheda.tags(card)}`, `<strong class="${n ? 'yes' : 'no'}">${n ? `Ne hai ${n}` : 'Ti manca'}</strong><small>${q ? eur(q.value) : pr.stale(card, card.variants[0]) && navigator.onLine ? '…' : 'n.d.'}</small>`, 'done')}
+    <div class="vers"><button data-act="full" aria-pressed="true">${icon('info')}Scheda</button><button data-act="keepit">${icon('plus')}${n ? 'Un’altra copia' : 'Aggiungi'}</button>${n ? '' : `<button data-act="wishit" aria-pressed="${wish.has(card.id)}">${icon('heart')}${wish.has(card.id) ? 'Nei desideri' : 'Desideri'}</button>`}</div></div>`;
+  if (open && !(looked && looked.card === card && Date.now() - looked.at < 15000)) lookup(card);
+  else if (navigator.onLine && pr.stale(card, card.variants[0]) && !card.asked) { card.asked = true; pr.fetchCard(card).catch(() => {}).then(() => paintSeen(card)); }
+}
+const paintSeen = (card) => { const box = view.querySelector('.info'); if (box && pick && pick.card === card && !pick.item && box.querySelector('.seen')) seenPanel(box, card); };
+function lookup(card) {
+  const g = scan.verdict(), l = g && g.first === card ? g.list : [];
+  addSheet(card, { alts: l.filter((c) => c !== card).slice(0, 5), scan: { live: true, clues: l.length ? g.clues : null, cand: l.map((c) => c.id), make: (c) => (scan.current() === card ? scan.photo(c, true) : null) } });
 }
 async function wishIt() {
   const c = pick && pick.card, box = view.querySelector('.info');
@@ -486,7 +513,8 @@ async function undoPage() {
 async function undoAdd() {
   const it = lastAdd && items.get(lastAdd.id);
   if (!it) return;
-  if (it.qty > 1) { const up = { ...it, qty: it.qty - 1 }; items.set(it.id, up); await store.put('items', up); } else {
+  const n = lastAdd.n || 1;
+  if (it.qty > n) { const up = { ...it, qty: it.qty - n }; items.set(it.id, up); await store.put('items', up); } else {
     items.delete(it.id); await store.del('items', it.id); await photos.remove(it.photo);
     recent.splice(recent.indexOf(it.id), 1);
   }
@@ -725,9 +753,10 @@ function more() {
 
 /* ---------- pannelli ---------- */
 let sheetToken = 0;
+let here = null, goBack = null; // here: riapre la scheda che stai guardando; goBack: quella da cui sei arrivato
 let sheetKind = '', ctxScan = null; // ctxScan: foto in attesa di un nome
-function openSheet(html, kind = '') { sheetToken++; sheetKind = kind; ctxScan = null; fixing = null; scan.pause(true); sheet.innerHTML = html; sheet.hidden = shade.hidden = false; sheet.scrollTop = 0; return sheetToken; }
-function closeSheet() { sheetToken++; sheetKind = ''; ctxScan = null; fixing = null; if (tab === 'scan' && !many) { if (view.querySelector('video')) scan.pause(false); else scanView(); } sheet.hidden = shade.hidden = true; sheet.innerHTML = ''; }
+function openSheet(html, kind = '') { sheetToken++; sheetKind = kind; ctxScan = null; fixing = null; here = goBack = null; scan.pause(true); sheet.innerHTML = html; sheet.hidden = shade.hidden = false; sheet.scrollTop = 0; return sheetToken; }
+function closeSheet() { if (ctxScan && ctxScan.live && pick) looked = { card: pick.card, at: Date.now() }; here = goBack = null; sheetToken++; sheetKind = ''; ctxScan = null; fixing = null; if (tab === 'scan' && !many) { if (view.querySelector('video')) scan.pause(false); else scanView(); } sheet.hidden = shade.hidden = true; sheet.innerHTML = ''; }
 const head = (t) => `<div class="shead"><h2>${t}</h2><button class="close" data-act="close" aria-label="Chiudi">${icon('close')}</button></div>`;
 const mine = (id) => `<span class="thumb"><img data-photo="${esc(id)}" data-full="1" alt="La tua foto"></span>`;
 // Da dove viene il riconoscimento: un punteggio complessivo e i singoli indizi.
@@ -749,9 +778,9 @@ const fields = (f) => `<div class="two"><div class="field"><label for="cond">Con
   <div class="field"><label for="buy">Pagata, cad. (€)</label><input id="buy" inputmode="decimal" placeholder="facoltativo" value="${f.buy != null ? String(f.buy).replace('.', ',') : ''}"></div></div>`;
 const statsHtml = (q) => (q ? `<div class="stats">${[['Minimo', q.low], ['1 giorno', q.avg1], ['7 giorni', q.avg7], ['30 giorni', q.avg30]].map(([l, n]) => `<div><b>${n ? eur(n, true) : '–'}</b>${l}</div>`).join('')}</div>${q.shared ? '<p class="mute">Prezzo della versione base: questa versione non è distinta su Cardmarket.</p>' : ''}` : '');
 
-function bindForm(f, onVariant) {
+function bindForm(f, onVariant, onQty = () => {}) {
   sheet.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { f.v = b.dataset.v; sheet.querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', x === b)); onVariant(); }; });
-  sheet.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => { f.qty = Math.max(1, Math.min(999, f.qty + Number(b.dataset.step))); sheet.querySelector('#qty').textContent = f.qty; }; });
+  sheet.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => { f.qty = Math.max(1, Math.min(999, f.qty + Number(b.dataset.step))); sheet.querySelector('#qty').textContent = f.qty; onQty(); }; });
 }
 function readForm(f) {
   f.cond = sheet.querySelector('#cond').value; f.lang = sheet.querySelector('#lang').value;
@@ -791,60 +820,87 @@ function pileSheet() {
   }; });
 }
 
-function addSheet(card, { alts = [], scan: s = null } = {}) {
-  const f = s ? fromPile(card) : { ...fromPile(card), v: card.variants[0].key }, have = owned().get(card.id) || 0;
+// Scheda di una carta del catalogo: tutto quello che si sa, se ce l'hai, e il modulo per aggiungerla.
+// scan: foto da confermare ({ id }), foto scelta dal telefono ({ make }) o carta inquadrata in «Che carta è?» ({ live }).
+function addSheet(card, { alts = [], scan: s = null, back = null } = {}) {
+  const ask = s && !s.live, f = s ? fromPile(card) : { ...fromPile(card), v: card.variants[0].key }, own = owned(), have = own.get(card.id) || 0;
   delete f.chk; // qui la versione si vede e la scegli tu
-  const token = openSheet(`${head(s ? 'È questa?' : 'Carta')}${top(card, '…', s && s.id)}
+  const others = alts.length ? `<p class="mute" style="margin-bottom:6px">Non è lei? Scegli tra le simili</p><div class="alts">${alts.map((c) => cell(c, 1, `${esc(c.set.code || c.set.id)} ${esc(cat.printed(c))}`, 'alt')).join('')}</div>` : '';
+  const token = openSheet(`${head(ask ? 'È questa?' : back ? `<button class="back" data-act="back">‹ Indietro</button>` : 'Che carta è')}${top(card, '…', s && s.id)}<div id="tags">${scheda.tags(card)}</div>
+    ${scheda.verdict(card, mineOf(card), own)}
     ${s && s.dup ? '<p class="mute" style="margin-bottom:10px">Somiglia molto all’ultima fotografata: aggiungila solo se è una seconda copia.</p>' : ''}
     ${card.twins ? `<div class="twin"><b>Originale o ristampa?</b><p>La ristampa porta il numero dell'originale, ma il valore cambia molto. Se sulla tua carta c'è il logo ${[...new Set((card.reprint ? [card] : card.twins).map((c) => (/30/.test(c.set.name) ? 'dei 30 anni' : 'dei 25 anni')))].join(' o ')}, è la ristampa.</p><div class="wrap">${[card, ...card.twins].sort((a, b) => (a.set.date < b.set.date ? -1 : 1)).map((c) => `<button class="chip" data-twin="${esc(c.id)}" aria-pressed="${c === card}">${esc(c.set.name)} · ${c.set.date.slice(0, 4)}</button>`).join('')}</div></div>` : ''}
-    ${alts.length ? `<p class="mute" style="margin-bottom:6px">Non è lei? Scegli tra le simili</p><div class="alts">${alts.map((c) => cell(c, 1, `${esc(c.set.code || c.set.id)} ${esc(cat.printed(c))}`, 'alt')).join('')}</div>` : ''}
-    ${s && s.clues && s.cand && s.cand[0] === card.id ? scoreHtml(s.clues, card.twins) : ''}${variantField(card, f.v)}${fields(f)}<div id="st"></div>${have ? `<p class="mute">Ne hai già ${have}.</p>` : ''}
-    <div class="stack"><button class="btn" id="add">${icon('plus')}Aggiungi alla collezione</button>
-    ${have || s ? '' : `<button class="btn alt" id="wish">${icon('heart')}${wish.has(card.id) ? 'Togli dai desideri' : 'Aggiungi ai desideri'}</button>`}
-    <button class="btn alt" data-act="search">${icon('find')}Cerca un'altra carta</button><a class="btn alt" id="cm" target="_blank" rel="noopener">${icon('shop')}Vedi le offerte su Cardmarket</a>${s && s.id ? `<button class="btn warn" data-act="discard" data-id="${esc(s.id)}">${icon('trash')}Elimina la foto</button>` : ''}</div>`);
+    ${ask ? others : ''}${ask && s.clues && s.cand && s.cand[0] === card.id ? scoreHtml(s.clues, card.twins) : ''}${variantField(card, f.v)}
+    ${ask ? fields(f) : `<details class="score form"><summary><span>Condizione, lingua e copie</span><strong id="brief"></strong></summary>${fields(f)}</details>`}
+    <div class="stack"><button class="btn" id="add">${icon('plus')}${have && !ask ? 'Aggiungi un’altra copia' : 'Aggiungi alla collezione'}</button>
+    ${have || ask ? '' : `<button class="btn alt" id="wish">${icon('heart')}${wish.has(card.id) ? 'Togli dai desideri' : 'Aggiungi ai desideri'}</button>`}</div>
+    <div id="st"></div><a class="btn alt" id="cm" target="_blank" rel="noopener">${icon('shop')}Vedi le offerte su Cardmarket</a>
+    <div id="about"></div>${ask ? '' : others}
+    <div class="stack"><button class="btn alt" data-act="search">${icon('find')}Cerca un'altra carta</button>${s && s.live ? `<button class="btn" data-act="close">${icon('camera')}Inquadra la prossima</button>` : ''}${s && s.id ? `<button class="btn warn" data-act="discard" data-id="${esc(s.id)}">${icon('trash')}Elimina la foto</button>` : ''}</div>`);
+  here = () => addSheet(card, { alts, scan: s, back }); goBack = back;
+  tell(card, token);
+  const brief = () => { const b = sheet.querySelector('#brief'); if (b) b.textContent = `${sheet.querySelector('#cond').value} · ${sheet.querySelector('#lang').value} · ${f.qty}`; };
   ctxScan = s;
   let repaint = () => {};
   const link = () => { sheet.querySelector('#cm').href = cat.cardmarketUrl(card, cat.variantOf(card, f.v), sheet.querySelector('#lang').value); };
-  bindForm(f, () => { link(); repaint(); });
-  sheet.querySelector('#lang').onchange = link;
-  link();
+  bindForm(f, () => { link(); repaint(); }, brief);
+  sheet.querySelector('#lang').onchange = () => { link(); brief(); };
+  sheet.querySelector('#cond').onchange = brief;
+  link(); brief();
   repaint = () => livePrice(card, () => f.v, token);
+  // Hai indicato un'altra carta: se è inquadrata, vale anche per la fotocamera.
+  const swap = (c, l) => { if (s && s.live) { looked = { card: c, at: Date.now() }; scan.choose(c); s.make = (x) => (scan.current() === c ? scan.photo(x, true) : null); } addSheet(c, { alts: l, scan: s, back }); };
   repaint();
-  sheet.querySelectorAll('[data-act=alt]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); addSheet(cat.byId.get(b.dataset.id), { alts: [card, ...alts].filter((c) => c.id !== b.dataset.id), scan: s }); }; });
-  sheet.querySelectorAll('[data-twin]').forEach((b) => { b.onclick = () => addSheet(cat.byId.get(b.dataset.twin), { alts, scan: s }); });
+  sheet.querySelectorAll('[data-act=alt]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); swap(cat.byId.get(b.dataset.id), [card, ...alts].filter((c) => c.id !== b.dataset.id)); }; });
+  sheet.querySelectorAll('[data-twin]').forEach((b) => { b.onclick = () => swap(cat.byId.get(b.dataset.twin), alts); });
   sheet.querySelector('#add').onclick = async (e) => {
     e.target.disabled = true;
     readForm(f);
     if (!s) { localStorage.setItem('cond', DEF.cond = f.cond); localStorage.setItem('lang', DEF.lang = f.lang); }
     if (s && s.id) f.photo = s.id;
-    if (s) { f.seen = true; if (s.clues && s.cand[0] === card.id) f.clues = s.clues; }
+    if (s) { f.seen = true; if (s.clues && s.cand && s.cand[0] === card.id) f.clues = s.clues; }
     try {
-      const it = await addItem(card, f);
+      const had = new Set(items.keys()), it = await addItem(card, f);
       if (s) { justAdded(it.id); log(it.id); }
+      if (s && s.live) { looked = { card, at: Date.now() }; lastAdd = { id: it.id, created: !had.has(it.id), n: f.qty }; pick = { card, item: it.id }; }
       const first = s && s.cand && cat.byId.get(s.cand[0]);
       if (first && s.clues && !card.twins && !first.twins) trust.learn(s.id || uid(), s.clues, first === card);
       if (s && s.id) { learnPhoto(card.id, s.id); await inbox.take(s.id); }
-      if (s && s.make) { sound.play('add'); await keepPhoto(it.id, await s.make(card), false); }
+      if (s && s.make) { sound.play('add'); const c = await s.make(card); if (c) await keepPhoto(it.id, c, false); }
     } catch (err) { e.target.disabled = false; return toast('Salvataggio non riuscito: memoria piena?'); }
-    if (s && s.id) nextScan(s.quick ? 'quick' : ''); else closeSheet();
+    if (s && s.id) nextScan(s.quick ? 'quick' : ''); else if (back) back(); else closeSheet();
+    if (s && s.live && pick) { scan.say('Aggiunta'); panel('added', pick.card, []); tray(); }
     toast(`${card.name} aggiunta`);
     if (tab !== 'scan') render(true);
   };
   const w = sheet.querySelector('#wish');
   if (w) w.onclick = async () => {
     if (wish.has(card.id)) { wish.delete(card.id); await store.del('wish', card.id); } else { const o = { cid: card.id }; wish.set(card.id, o); await store.put('wish', o); }
-    closeSheet(); toast(wish.has(card.id) ? 'Aggiunta ai desideri' : 'Tolta dai desideri'); if (tab !== 'scan') render(true);
+    if (s && s.live) paintSeen(card); w.innerHTML = `${icon('heart')}${wish.has(card.id) ? 'Togli dai desideri' : 'Aggiungi ai desideri'}`; toast(wish.has(card.id) ? 'Aggiunta ai desideri' : 'Tolta dai desideri'); if (tab !== 'scan') render(true);
   };
+}
+
+// Classi, testo, Pokémon, illustratore ed espansione: dati dell'app subito, il resto dalla rete.
+function tell(card, token) {
+  dati.load().then(() => {
+    const box = token === sheetToken && sheet.querySelector('#about');
+    if (!box) return;
+    sheet.querySelector('#tags').innerHTML = scheda.tags(card);
+    box.innerHTML = scheda.about(card, owned(), thumb);
+    scheda.complete(box, card);
+  }).catch(() => {});
 }
 
 function itemSheet(id) {
   const r = info(items.get(id));
   const f = { ...r.it, v: r.v.key };
-  const token = openSheet(`${head('In collezione')}${top(r.card, '…')}${r.it.photo ? `<div class="seg" role="group" aria-label="Immagine"><button data-act="cata" data-id="${esc(id)}" aria-pressed="true">${icon('book')}Catalogo</button><button data-act="mine" data-id="${esc(id)}" aria-pressed="false">${icon('camera')}La mia carta</button></div>` : ''}${r.it.seen === false ? `<div class="twin"><b>È davvero lei?</b><p>L’ho aggiunta da sola. La tua risposta mi insegna quanto fidarmi.</p><div class="wrap"><button class="chip" data-act="right" data-id="${esc(id)}">${icon('check')}Sì, è lei</button><button class="chip" data-act="fix" data-id="${esc(id)}">${icon('edit')}No, correggi</button></div></div>` : ''}${scoreHtml(r.it.clues, r.card.twins)}<div id="st"></div><section class="chart" id="chart"></section>
+  const token = openSheet(`${head('In collezione')}${top(r.card, '…')}<div id="tags">${scheda.tags(r.card)}</div>${r.it.photo ? `<div class="seg" role="group" aria-label="Immagine"><button data-act="cata" data-id="${esc(id)}" aria-pressed="true">${icon('book')}Catalogo</button><button data-act="mine" data-id="${esc(id)}" aria-pressed="false">${icon('camera')}La mia carta</button></div>` : ''}${r.it.seen === false ? `<div class="twin"><b>È davvero lei?</b><p>L’ho aggiunta da sola. La tua risposta mi insegna quanto fidarmi.</p><div class="wrap"><button class="chip" data-act="right" data-id="${esc(id)}">${icon('check')}Sì, è lei</button><button class="chip" data-act="fix" data-id="${esc(id)}">${icon('edit')}No, correggi</button></div></div>` : ''}${scoreHtml(r.it.clues, r.card.twins)}<div id="st"></div><section class="chart" id="chart"></section>
     ${f.flaw && f.photo ? `<p class="check">La tua foto è ${f.flaw === 'blur' ? 'sfocata' : 'rovinata da un riflesso'}: puoi rifarla qui sotto.</p>` : ''}${f.chk ? '<p class="check">Controlla la versione: normale e reverse hanno lo stesso numero ma prezzi diversi.</p>' : ''}
     ${variantField(r.card, f.v)}${fields(f)}<div class="two"><div class="field"><label for="manual">Il tuo prezzo (€)</label><input id="manual" inputmode="decimal" placeholder="usa Cardmarket" value="${f.manual != null ? String(f.manual).replace('.', ',') : ''}"></div>
     <div class="field"><label for="note">Nota</label><input id="note" maxlength="200" placeholder="es. scatola 2" value="${esc(f.note || '')}"></div></div>
-    <div class="stack"><button class="btn" id="save">${icon('check')}Salva</button><button class="btn alt" data-act="shoot" data-id="${esc(id)}">${icon('camera')}${r.it.photo ? 'Rifai la foto' : 'Aggiungi la tua foto'}</button><a class="btn alt" id="cm" target="_blank" rel="noopener">${icon('shop')}Vedi le offerte su Cardmarket</a><button class="btn warn" id="del">${icon('trash')}Rimuovi dalla collezione</button></div>`);
+    <div class="stack"><button class="btn" id="save">${icon('check')}Salva</button><button class="btn alt" data-act="shoot" data-id="${esc(id)}">${icon('camera')}${r.it.photo ? 'Rifai la foto' : 'Aggiungi la tua foto'}</button><a class="btn alt" id="cm" target="_blank" rel="noopener">${icon('shop')}Vedi le offerte su Cardmarket</a><button class="btn warn" id="del">${icon('trash')}Rimuovi dalla collezione</button></div><div id="about"></div>`);
+  here = () => itemSheet(id);
+  tell(r.card, token);
   const paint = async () => {
     sheet.querySelector('#cm').href = cat.cardmarketUrl(r.card, cat.variantOf(r.card, f.v), sheet.querySelector('#lang').value);
     const draw = () => { if (token !== sheetToken) return; const q = pr.quote(r.card, cat.variantOf(r.card, f.v)); lineChart(sheet.querySelector('#chart'), q ? q.hist : [], eur, `Prezzo di ${r.card.name}`); };
@@ -1156,13 +1212,13 @@ document.addEventListener('click', (e) => {
     },
     pick: () => pickNow(cat.byId.get(id)), undo: undoAdd, wrong: wrongNow, vers: () => setVersion(id), onemore: oneMore, check: doCheck,
     remove: () => { opened = null; removeItem(id); }, mine: () => showMine(id), cata: () => showMine(id, false),
-    inbox: inboxSheet, scan: () => scanSheet(id), quick: quickStart, versions: versionSheet, flaws: flawSheet, pile: pileSheet, keepit: keepIt, wishit: wishIt, openset: () => { closeSheet(); tab = 'sets'; openSet = cat.sets.find((s) => s.id === id); ui.missing = 'all'; render(); },
+    inbox: inboxSheet, scan: () => scanSheet(id), quick: quickStart, versions: versionSheet, flaws: flawSheet, pile: pileSheet, keepit: keepIt, wishit: wishIt, openset: () => { closeSheet(); tab = 'sets'; ui.sets = 'sets'; openSet = cat.sets.find((s) => s.id === id); ui.missing = 'all'; render(); },
     discard: async () => { const k = sheetKind; await inbox.discard(id); nextScan(k); toast('Foto eliminata'); },
     shoot: () => { sound.wake(); attach = id; closeSheet(); tab = 'scan'; render(); }, zoom: () => zoom(id), unzoom: () => b.remove(),
     grid: () => { ui.grid = !ui.grid; localStorage.setItem('grid', ui.grid ? '1' : '0'); render(true); },
     filter: () => { ui.filter = id; limit = 80; render(true); }, morerows: () => { limit += 80; render(true); },
     set: () => { openSet = cat.sets.find((s) => s.id === id); ui.missing = 'all'; render(); }, sets: () => { openSet = null; render(); },
-    missing: () => { ui.missing = id; render(true); }, refresh: () => updatePrices(true), backup: () => backup(true), backupdata: () => backup(false), csv,
+    missing: () => { ui.missing = id; limit = 80; render(true); }, setsby: () => { ui.sets = id; openSet = null; render(); }, kind: () => { closeSheet(); if (!cl.ready()) return; attach = null; if (tab !== 'sets') { tab = 'sets'; ui.sets = 'kinds'; } openSet = kindSet(id); ui.missing = 'all'; limit = 80; render(); }, look: () => { const from = here; addSheet(cat.byId.get(id), { back: from }); }, back: () => goBack && goBack(), full: () => pick && lookup(pick.card), refresh: () => updatePrices(true), backup: () => backup(true), backupdata: () => backup(false), csv,
   }[b.dataset.act] || (() => {}))();
 });
 shade.onclick = closeSheet;
@@ -1229,6 +1285,7 @@ async function loadData() {
     await Promise.all([cat.load(), store.open()]);
     await loadData();
     inbox.listen(inboxChanged);
+    dati.load().then(() => { if (tab === 'home' && items.size && document.activeElement.tagName !== 'INPUT' || tab === 'sets') render(true); }).catch(() => {});
     tidyPhotos().catch(() => {});
     render();
     sync.setup(async () => ({ data: allData(), photos: [...items.values()].map((i) => i.photo).filter(Boolean) }), paintSync);

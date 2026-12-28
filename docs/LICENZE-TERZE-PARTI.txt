@@ -1026,6 +1026,6 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 Bulbapedia (https://bulbapedia.bulbagarden.net) - CC BY-NC-SA 2.5
 https://creativecommons.org/licenses/by-nc-sa/2.5/
 
-Da Bulbapedia vengono i fatti e i raggruppamenti usati in data/museo.json, pc/arte.js, pc/espansioni.js e
-tools/storie.txt. I testi in italiano sono riscritti e riassunti per Godpack; questi file si possono riusare alle stesse
-condizioni (attribuzione, uso non commerciale, stessa licenza). Ogni pagina del sito rimanda alla fonte.
+Da Bulbapedia vengono i fatti e i raggruppamenti usati in data/museo.json, data/classi.json (quali carte
+sono cromatiche, alternative, arcobaleno, Teracristal...), pc/arte.js, pc/espansioni.js e tools/storie.txt.
+I testi in italiano sono riscritti e riassunti per Godpack; questi file si possono riusare alle stesse condizioni (attribuzione, uso non commerciale, stessa licenza). Ogni pagina del sito rimanda alla fonte.

@@ -9,7 +9,7 @@ import { limit } from './trust.js';
 
 // fasi: search (cerco la carta), read (la riconosco), added (sicura: è già in collezione), again (è ancora quella appena aggiunta),
 //       choose (in dubbio: è già fra quelle da riconoscere meglio), ok (solo per rifare la foto di una carta che hai),
-//       seen (solo in «Ce l'ho?»: dice se ce l'hai, senza aggiungere nulla)
+//       seen (solo in «Che carta è?»: la riconosce e apre la scheda, senza aggiungere nulla)
 let stream, host, on = {}, eye, timer, busy = false, paused = false;
 let phase = '', card = null, list = [], s = null, miss = 0, still = 0, other = 0, since = 0, told = '', toldAt = 0, textAt = 0;
 let lastQuad = null, streak = 0, past = null; // past: l'ultima carta conclusa { card, look }, per non contarla due volte
@@ -35,7 +35,7 @@ export function say(t, hint = false) { // i suggerimenti restano almeno un secon
   told = t; toldAt = performance.now(); m.textContent = t;
 }
 // Selettore in alto, uguale nelle due scansioni.
-export const modes = (now) => `<div class="modes" role="group" aria-label="Tipo di scansione">${[['one', 'Singola'], ['many', 'Multipla'], ['check', 'Ce l’ho?']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === now}">${t}</button>`).join('')}</div>`;
+export const modes = (now) => `<div class="modes" role="group" aria-label="Tipo di scansione">${[['one', 'Singola'], ['many', 'Multipla'], ['check', 'Che carta è?']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === now}">${t}</button>`).join('')}</div>`;
 export const pileButton = '<button class="aid pile" data-act="pile" aria-label="Come sono le carte di questa pila"></button>';
 
 export function stop() {

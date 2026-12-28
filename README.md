@@ -18,7 +18,8 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 - **Multipla**: più carte insieme su un tavolo o in un raccoglitore, dal vivo o da una foto. Nessuno schema: trova da sola quante sono e dove sono, anche storte, di lato o capovolte. Non devono coprirsi.
 - **Da riconoscere meglio**: le carte in dubbio non si perdono. Foto e possibili carte aspettano qui, con un avviso in cima alla Collezione. «Scatta» forza un esito quando il riconoscimento automatico non parte.
 - **Conferme rapide**: le carte in dubbio una dopo l'altra, la tua foto accanto al catalogo. Scorri a destra se è lei, a sinistra per lasciarla a dopo; le alternative sono sotto e l'ultima scelta si annulla.
-- **Ce l'ho?**: riconosce senza aggiungere e dice quante copie hai, quali e quanto vale la carta. Se ti manca, la metti fra i desideri.
+- **Che carta è?**: inquadri una carta e si apre la scheda completa, senza aggiungerla: in evidenza se ce l'hai (quante copie e quali) o se ti manca, poi prezzo, testo, classi, Pokémon, illustratore ed espansione. Da lì la aggiungi alla collezione o ai desideri. La stessa scheda si apre dalla ricerca, dai set e dalle tue carte.
+- **Classi**: 41 gruppi che attraversano le espansioni, come cromatiche, dorate, arcobaleno, arte alternativa, Lucenti, Teracristal, Pokémon degli Allenatori e forme regionali. Una carta può averne più d'una. Filtrano la collezione e hanno una pagina con quante ne hai e quali ti mancano (*Set › Classi*; sul computer, *Classi*).
 - **Questa pila**: condizione, lingua e versione con cui entrano le prossime carte. La versione scelta vale finché l'app resta aperta.
 - **Riepilogo**: tocca il conteggio nella striscia, o la riga in cima alla Collezione, per vedere carte nuove, doppioni, valore, set avanzati, versioni da scegliere e foto da rifare perché sfocate o con un riflesso.
 - **Riconoscimento**: ogni carta del catalogo ha un'impronta di 128 byte del disegno (`docs/data/art.bin`). L'impronta trova la carta; nome e numero, letti con Tesseract, decidono fra quelle che si somigliano. Tutto sul telefono.
@@ -52,6 +53,7 @@ Del catalogo TCGdex (21.437 carte):
 
 Del metodo:
 
+- Le classi vengono dai dati di TCGdex e dagli elenchi di Bulbapedia, incrociati da `tools/build_classes.py`. Una stampa cromatica che Bulbapedia non descrive come tale sfugge; per due ristampe del 30° (M Gardevoir-EX e Buzzwole-GX) non è chiaro se lo siano e non sono segnate.
 - Collezione Classica del 30° e Gran Festa Collezione Classica portano il numero dell'originale: l'app chiede sempre quale delle due hai.
 - Con lo stesso disegno in più espansioni serve leggere il numero: in una pagina da nove è spesso troppo piccolo, quindi chiede conferma.
 - Lo storico dei prezzi cresce di un punto per ogni giorno in cui apri l'app: iOS non aggiorna le app web in background.
@@ -83,6 +85,7 @@ Aggiornare il catalogo quando esce un set nuovo:
 git clone --depth 1 https://github.com/tcgdex/cards-database.git /tmp/cards-database
 python3 -I tools/build_catalog.py /tmp/cards-database
 python3 -I tools/build_extra.py /tmp/cards-database   # illustratori e Pokédex per il sito: sempre insieme al catalogo
+python3 -I tools/build_classes.py /tmp/cards-database /tmp/pagine   # classi trasversali: anche queste sempre insieme al catalogo
 ```
 
 Poi ricalcola le impronte dalle miniature TCGdex, una per carta con nome `<id>.webp` (servono numpy e Pillow):
