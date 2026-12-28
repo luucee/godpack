@@ -1,3 +1,4 @@
+# Licenza di questo file: CC BY-NC-SA 2.5 (https://creativecommons.org/licenses/by-nc-sa/2.5/), non MIT: deriva da Bulbapedia.
 # id nel catalogo = pagina di Bulbapedia (senza "(TCG)")
 base1=Base Set
 base2=Jungle

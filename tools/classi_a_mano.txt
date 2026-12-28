@@ -1,3 +1,4 @@
+# Licenza di questo file: CC BY-NC-SA 2.5 (https://creativecommons.org/licenses/by-nc-sa/2.5/), non MIT: deriva da Bulbapedia.
 # Stampe che le pagine descrivono senza una frase leggibile dal programma: classe, carta, motivo
 shiny swshp-SWSH099 Crobat VMAX: "The Secret print features the Shiny version", in inglese uscita come promo
 alt swsh8-270 Espeon VMAX: didascalia generica, illustrazione diversa da quella arcobaleno (269 e 271 sono "Special Full Art")

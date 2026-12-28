@@ -1,3 +1,4 @@
+# Licenza di questo file: CC BY-NC-SA 2.5 (https://creativecommons.org/licenses/by-nc-sa/2.5/), non MIT: deriva da Bulbapedia.
 # Racconti che continuano da una carta all'altra: prime due carte = testo in italiano. Fatti da Bulbapedia, "Narrative illustration (TCG)".
 base5-49+sm11-90=Abra seduto in cima a un castello. Anni dopo, nello stesso punto, c’è Elgyem.
 ecard2-H29+hgss3-10=Umbreon sui tetti della città di Aquapolis, sveglio di notte e addormentato di giorno. Mitsuhiro Arita è tornato sul soggetto nelle carte successive e ha raccontato che gli amanti dei gatti le hanno apprezzate molto.

@@ -115,6 +115,12 @@ I testi stanno in `docs/pc/arte.js`, `docs/pc/espansioni.js` e `tools/storie.txt
 
 ## Licenze
 
-Catalogo ricavato da TCGdex (MIT), OCR con Tesseract (Apache 2.0): testi completi in [docs/LICENZE-TERZE-PARTI.txt](docs/LICENZE-TERZE-PARTI.txt). Il repository non contiene immagini di carte né prezzi, solo impronte numeriche: l'app li carica da TCGdex quando la usi.
+| Che cosa | Licenza |
+|---|---|
+| Codice di Godpack | [MIT](LICENSE) |
+| Testi dell'enciclopedia e raggruppamenti di carte: `docs/data/museo.json`, `docs/data/classi.json`, `docs/pc/arte.js`, `docs/pc/espansioni.js`, `tools/storie.txt`, `tools/classi_a_mano.txt`, `tools/pagine_espansioni.txt` | [CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/deed.it), da Bulbapedia: attribuzione, uso non commerciale, stessa licenza |
+| Catalogo da TCGdex (MIT), dati dei Pokémon da PokeAPI (BSD-3-Clause), OCR con Tesseract (Apache 2.0) | ciascuno la propria: testi in [docs/LICENZE-TERZE-PARTI.txt](docs/LICENZE-TERZE-PARTI.txt) |
 
-Progetto personale e non commerciale, non affiliato a Nintendo, The Pokémon Company, Cardmarket o TCGdex. Pokémon e i nomi delle carte sono marchi dei rispettivi titolari.
+**Non sono coperti da queste licenze** immagini e testi delle carte, disegni e descrizioni del Pokédex, nomi e marchi Pokémon, prezzi di Cardmarket. Immagini, prezzi, testi delle carte e descrizioni non sono nel repository: l'app li carica da TCGdex e PokeAPI quando la usi. Godpack non ne concede alcun diritto; chi ripubblica o modifica l'app ne risponde in proprio.
+
+Progetto amatoriale, gratuito e non ufficiale, non affiliato a Nintendo, The Pokémon Company, Cardmarket, TCGdex, PokeAPI o Bulbapedia. Pokémon e i nomi delle carte sono marchi dei rispettivi titolari.

@@ -109,3 +109,5 @@ form{margin:26px 0}form label{display:block;font-weight:600;margin-bottom:16px}f
 @media (prefers-reduced-motion:reduce){#ver.spin .i{animation:none}}
 .find[hidden]~#ver{margin-left:auto}#who:empty{display:none}
 @media (max-width:760px){#bar{column-gap:8px}#ver{border:0;padding:4px 0;gap:4px}#ver small,#who small{font-size:13px}#ver.new{padding:4px 10px}#who{min-width:0}}
+#foot{max-width:1320px;margin:0 auto;padding:20px 32px 40px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}#foot p{max-width:92ch}#foot p+p{margin-top:6px}main{min-height:60vh}
+@media (max-width:1100px){#foot{padding:18px 20px 32px}}

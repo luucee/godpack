@@ -1,3 +1,46 @@
+GODPACK: CHE COSA PUOI RIUSARE
+
+1. Il codice di Godpack: licenza MIT, testo qui sotto.
+2. I testi dell'enciclopedia e i raggruppamenti di carte: CC BY-NC-SA 2.5, perche' derivano da Bulbapedia.
+   Si riusano citando Godpack e Bulbapedia, non a scopo commerciale e con la stessa licenza. Sono i file
+   data/museo.json, data/classi.json, pc/arte.js, pc/espansioni.js, tools/storie.txt, tools/classi_a_mano.txt
+   e tools/pagine_espansioni.txt. Per questi file la licenza MIT non vale.
+3. I componenti e i dati di altri, elencati piu' avanti: ciascuno con la propria licenza.
+4. Che cosa NON e' coperto da nessuna di queste licenze: immagini delle carte, testi delle carte, disegni e
+   descrizioni del Pokedex, nomi e marchi Pokemon (dei rispettivi titolari: Nintendo, Creatures Inc.,
+   GAME FREAK inc., The Pokemon Company) e i prezzi di Cardmarket. L'app li carica da TCGdex e PokeAPI mentre
+   la usi; Godpack non ne concede alcun diritto. Chi ripubblica o modifica l'app ne risponde in proprio.
+
+Godpack e' un progetto amatoriale, gratuito e non ufficiale: non e' affiliato, approvato o sponsorizzato da
+Nintendo, The Pokemon Company, Cardmarket, TCGdex, PokeAPI o Bulbapedia.
+
+==============================================================================
+Codice di Godpack - MIT
+https://github.com/luucee/godpack
+==============================================================================
+
+MIT License
+
+Copyright (c) 2026 luucee
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Godpack include o deriva dai componenti seguenti. Ogni testo vale per il componente indicato.
 
 ==============================================================================

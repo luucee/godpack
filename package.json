@@ -1,1 +1,1 @@
-{"name":"godpack","private":true,"type":"module","scripts":{"test":"node --test test/*.test.mjs","start":"python3 -m http.server 8080 -d docs"}}
+{"name":"godpack","private":true,"license":"SEE LICENSE IN README.md","type":"module","scripts":{"test":"node --test test/*.test.mjs","start":"python3 -m http.server 8080 -d docs"}}

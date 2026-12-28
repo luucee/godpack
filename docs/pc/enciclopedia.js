@@ -8,7 +8,8 @@ import { SETS } from './espansioni.js';
 export function create(x) {
   const { view, esc, plural, href, pic, tile, wall, cat, artist, dex, artistCards, dexCards, dexData, setMark, bar, own, lost, byValue } = x;
   const wiki = (p) => `${BULBA}${encodeURIComponent(p.replace(/ /g, '_'))}`;
-  const src = (l) => `<p class="src">${l.length > 1 ? 'Fonti' : 'Fonte'}: ${l.map(([t, u]) => `<a href="${/^http/.test(u) ? u : wiki(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(', ')}</p>`;
+  const CC = ' <a href="https://creativecommons.org/licenses/by-nc-sa/2.5/deed.it" target="_blank" rel="license noopener">(CC BY-NC-SA 2.5)</a>';
+  const src = (l) => `<p class="src">${l.length > 1 ? 'Fonti' : 'Fonte'}: ${l.map(([t, u]) => `<a href="${/^http/.test(u) ? u : wiki(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(', ')}${l.some(([, u]) => !/^http/.test(u)) ? CC : ''}</p>`;
   const byArtist = (a) => `<a href="${href('illustratore', a)}">${esc(a)}</a>`, foot = (c) => `${esc(c.set.name)}, ${c.set.date.slice(0, 4)}${own(c) ? ' · <b class="have">ce l’hai</b>' : ''}`;
   const newest = (a, b) => own(b) - own(a) || (a.set.date < b.set.date ? 1 : a.set.date > b.set.date ? -1 : 0);
   const strip = (l) => (l.length ? `<span class="strip" role="img" aria-label="Colori dominanti">${l.map(([c, w]) => `<i style="background:${c};flex:${w.toFixed(3)}"></i>`).join('')}</span>` : '');
@@ -99,7 +100,7 @@ export function create(x) {
     const p = mu.setPage(s), t = SETS[s.id];
     return `${t ? `<p class="lede">${esc(t)}</p>` : ''}${p ? `<p class="mute">${p[1] !== s.name ? `In inglese ${esc(p[1])}` : ''}${p[2] ? `${p[1] !== s.name ? ', in' : 'In'} Giappone ${esc(p[2])} <small>(titolo tradotto in inglese)</small>` : ''}</p>` : ''}`;
   }
-  const setSource = (s) => { const p = mu.setPage(s); return `<p class="src"><a href="${href('serie', s.serie)}">Tutta la serie ${esc(serieOf(s))}</a>${p ? ` · Fonte del testo: <a href="${wiki(p[0])}" target="_blank" rel="noopener">Bulbapedia</a>` : ''}</p>`; };
+  const setSource = (s) => { const p = mu.setPage(s); return `<p class="src"><a href="${href('serie', s.serie)}">Tutta la serie ${esc(serieOf(s))}</a>${p ? ` · Fonte del testo: <a href="${wiki(p[0])}" target="_blank" rel="noopener">Bulbapedia</a>${CC}` : ''}</p>`; };
   const setScenes = (s) => scenesIn(most([...new Set(s.cards.flatMap(mu.scenesOf))].filter((g) => g.cards.filter((c) => c.set === s).length > 1)).slice(0, 8), 'Carte che si parlano');
 
   /* ---------- illustratori ---------- */

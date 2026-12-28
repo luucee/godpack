@@ -1,3 +1,4 @@
+// Licenza di questo file: CC BY-NC-SA 2.5 (https://creativecommons.org/licenses/by-nc-sa/2.5/), non MIT: deriva da Bulbapedia.
 // Testi dell'enciclopedia, scritti per questo sito a partire dalle fonti indicate. Dove una scelta è del sito e non di una fonte, è detto.
 export const BULBA = 'https://bulbapedia.bulbagarden.net/wiki/';
 const VG = 'https://www.vangoghmuseum.nl/en/collection/';

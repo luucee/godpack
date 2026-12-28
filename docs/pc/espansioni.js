@@ -1,3 +1,4 @@
+// Licenza di questo file: CC BY-NC-SA 2.5 (https://creativecommons.org/licenses/by-nc-sa/2.5/), non MIT: deriva da Bulbapedia.
 // Che cosa racconta ogni espansione: tema, novità e curiosità. Testi scritti per questo sito dalle pagine di Bulbapedia (il collegamento è nella pagina).
 // Date, numero di carte, esordi e illustratori non sono qui: li calcola story.js dal catalogo.
 export const SETS = {
