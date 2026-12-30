@@ -361,3 +361,5 @@ dl.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin:4
 .group{font-size:17px;padding:18px 16px 6px}.item small.two-l{white-space:normal;display:block}
 .sorter select{flex:1 1 0;min-width:0;text-overflow:ellipsis}.hit strong.no{color:#b8501f}.score.form .two{padding:0 12px}.score.form{padding-bottom:1px}
 @media (prefers-color-scheme:dark){.hit strong.no{color:#ffb27a}}
+.cmk{display:block;font-size:11px;font-weight:500;line-height:12px;color:var(--mute)}
+.hit .end strong:has(.cmk){display:block;line-height:20px}.hit .end .cmk{margin-top:2px}.hit .end strong:has(.cmk)+button{margin-bottom:-6px}

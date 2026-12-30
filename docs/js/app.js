@@ -116,7 +116,9 @@ async function updatePrices(force) {
   else if (force) toast('Prezzi aggiornati');
 }
 const lastDate = () => rows().reduce((m, r) => (r.q && r.q.d > m ? r.q.d : m), '');
-const statusText = () => { const d = lastDate(); return busy || (d ? `Prezzi Cardmarket del ${new Date(`${d}T12:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}` : ''); };
+// Cardmarket consente di usare la sua guida prezzi se chi guarda sa che i prezzi sono suoi: ogni schermata con prezzi lo dice.
+const cmDay = (d) => `Prezzi Cardmarket del ${new Date(`${d}T12:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}`;
+const statusText = () => { const d = lastDate(); return busy || (d ? cmDay(d) : ''); };
 function status() { const s = view.querySelector('#status'); if (s) s.textContent = statusText(); }
 
 /* ---------- viste ---------- */
@@ -276,7 +278,7 @@ function panel(phase, card, list) {
   const it = pick && pick.item && items.get(pick.item), n = owned().get(card.id) || 0, v = cat.variantOf(card, it ? it.v : ''), q = pr.quote(card, v);
   const price = q ? eur(q.value) : pr.stale(card, v) && navigator.onLine ? '…' : 'n.d.', text = (t) => `<b>${esc(card.name)}</b><small>${esc(card.set.name)} · ${esc(cat.printed(card))}</small><small>${t}</small>`;
   if (phase === 'again') { box.innerHTML = row3(thumb(card), text(`Già aggiunta${n > 1 ? ` · ne hai ${n}` : ''}`), `<button class="more" data-act="onemore">${icon('plus')}Un’altra copia</button>`); return; }
-  box.innerHTML = `${row3(thumb(card).replace(' loading="lazy"', ''), text(`<span class="yes">✓ In collezione</span>${n > 1 ? ` · ne hai ${n}` : ''}`), `<strong>${price}</strong><button data-act="undo">Annulla</button>`, 'done')}
+  box.innerHTML = `${row3(thumb(card).replace(' loading="lazy"', ''), text(`<span class="yes">✓ In collezione</span>${n > 1 ? ` · ne hai ${n}` : ''}`), `<strong>${price}${q ? '<small class="cmk">Cardmarket</small>' : ''}</strong><button data-act="undo">Annulla</button>`, 'done')}
     <div class="vers">${pick && pick.item ? `<button data-act="wrong">Non è lei?</button>` : ''}${card.variants.length > 1 && it ? card.variants.map((x) => `<button data-act="vers" data-id="${esc(x.key)}" aria-pressed="${x.key === it.v}">${esc(cat.variantLabel(x.key))}</button>`).join('') : ''}</div>`;
   if (pick && !pick.asked && navigator.onLine && pr.stale(card, v)) {
     pick.asked = true;
@@ -289,7 +291,7 @@ let looked = null; // ultima scheda chiusa: se la stessa carta torna subito dava
 function seenPanel(box, card, open = false) {
   pick = { card };
   const own = owned(), n = own.get(card.id) || 0, q = pr.quote(card, card.variants[0]);
-  box.innerHTML = `<div class="seen">${row3(thumb(card).replace(' loading="lazy"', ''), `<b>${esc(card.name)}</b><small>${esc(cat.printed(card))} · ${esc(card.set.name)}</small>${scheda.tags(card)}`, `<strong class="${n ? 'yes' : 'no'}">${n ? `Ne hai ${n}` : 'Ti manca'}</strong><small>${q ? eur(q.value) : pr.stale(card, card.variants[0]) && navigator.onLine ? '…' : 'n.d.'}</small>`, 'done')}
+  box.innerHTML = `<div class="seen">${row3(thumb(card).replace(' loading="lazy"', ''), `<b>${esc(card.name)}</b><small>${esc(cat.printed(card))} · ${esc(card.set.name)}</small>${scheda.tags(card)}`, `<strong class="${n ? 'yes' : 'no'}">${n ? `Ne hai ${n}` : 'Ti manca'}</strong><small>${q ? `${eur(q.value)}<span class="cmk">Cardmarket</span>` : pr.stale(card, card.variants[0]) && navigator.onLine ? '…' : 'n.d.'}</small>`, 'done')}
     <div class="vers"><button data-act="full" aria-pressed="true">${icon('info')}Scheda</button><button data-act="keepit">${icon('plus')}${n ? 'Un’altra copia' : 'Aggiungi'}</button>${n ? '' : `<button data-act="wishit" aria-pressed="${wish.has(card.id)}">${icon('heart')}${wish.has(card.id) ? 'Nei desideri' : 'Desideri'}</button>`}</div></div>`;
   if (open && !(looked && looked.card === card && Date.now() - looked.at < 15000)) lookup(card);
   else if (navigator.onLine && pr.stale(card, card.variants[0]) && !card.asked) { card.asked = true; pr.fetchCard(card).catch(() => {}).then(() => paintSeen(card)); }
@@ -489,7 +491,7 @@ async function pageDone(found, pic) {
   });
   if (!live()) return;
   const a = mine.items.length, q = mine.scans.length;
-  box.innerHTML = `<p class="hint"><b>${a ? `${plural(a, 'carta aggiunta', 'carte aggiunte')}${worth ? ` · ${eur(worth)}` : ''}` : 'Da riconoscere meglio'}</b><br>${q ? `${q} da riconoscere meglio` : 'Tutte riconosciute'}${todo.length ? '<br><small class="work">Salvo le foto…</small>' : ''}</p>
+  box.innerHTML = `<p class="hint"><b>${a ? `${plural(a, 'carta aggiunta', 'carte aggiunte')}${worth ? ` · ${eur(worth)} su Cardmarket` : ''}` : 'Da riconoscere meglio'}</b><br>${q ? `${q} da riconoscere meglio` : 'Tutte riconosciute'}${todo.length ? '<br><small class="work">Salvo le foto…</small>' : ''}</p>
     <div class="vers">${q ? `<button data-act="inbox" aria-pressed="true">${icon('check')}Sistema ora</button>` : ''}<button data-act="undopage">${icon('undo')}Annulla queste</button></div>`;
   again('Altre carte');
   sound.play(q ? 'doubt' : 'add');
@@ -683,7 +685,7 @@ function recapHtml() {
   const s = session();
   if (!s.length) return '';
   const r = sum(), best = r.best && r.best.price >= 0.5 && cat.byId.get(r.best.cid), chk = new Set(s.filter((x) => x.it.chk && x.card.variants.length > 1).map((x) => x.it.id)).size, bad = new Set(s.filter((x) => x.it.flaw).map((x) => x.it.id)).size;
-  return `<div class="stats recap">${[[r.n, r.n === 1 ? 'carta' : 'carte'], [eur(r.worth, true), 'valore'], [r.fresh, r.fresh === 1 ? 'nuova' : 'nuove'], [r.doubles, r.doubles === 1 ? 'doppione' : 'doppioni']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>
+  return `<div class="stats recap">${[[r.n, r.n === 1 ? 'carta' : 'carte'], [eur(r.worth, true), 'valore'], [r.fresh, r.fresh === 1 ? 'nuova' : 'nuove'], [r.doubles, r.doubles === 1 ? 'doppione' : 'doppioni']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>${r.worth ? '<p class="mute">Valori secondo i prezzi Cardmarket.</p>' : ''}
     ${best ? `<button class="best" data-act="item" data-id="${esc(s.find((x) => x.card === best).it.id)}">${thumb(best)}<span class="mid"><small>La più preziosa</small><b>${esc(best.name)}</b></span><strong>${eur(r.best.price)}</strong></button>` : ''}
     ${r.sets.map((x) => `<button class="prog" data-act="openset" data-id="${esc(x.set.id)}"><span><b>${esc(x.set.name)}</b><small>+${x.up} · ${x.n} su ${x.all}</small></span><i><b style="width:${(x.n / x.all) * 100}%"></b></i></button>`).join('')}
     ${chk ? `<button class="btn alt" data-act="versions">${icon('ask')}${plural(chk, 'versione da scegliere', 'versioni da scegliere')}</button>` : ''}${bad ? `<button class="btn alt" data-act="flaws">${icon('camera')}${plural(bad, 'foto da rifare', 'foto da rifare')}</button>` : ''}`;
@@ -732,7 +734,7 @@ function more() {
       <button class="btn" data-act="backup" ${own || wish.size ? '' : 'disabled'}>${icon('save')}Salva una copia con le foto</button><button class="btn alt" data-act="backupdata" ${own || wish.size ? '' : 'disabled'}>${icon('save')}Salva solo i dati (file piccolo)</button><label class="btn alt">${icon('load')}Ripristina una copia<input type="file" hidden id="restore"></label></section>
     ${PC ? `<section class="pane" id="sync">${syncHtml()}</section>` : ''}
     <section class="pane"><h2>${icon('table')}Inventario</h2><p class="mute">Esporta l'elenco per Excel o Numbers.</p><button class="btn alt" data-act="csv" ${own ? '' : 'disabled'}>${icon('table')}Esporta CSV</button></section>
-    <section class="pane"><h2>${icon('euro')}Prezzi</h2><p class="mute">Guida prezzi giornaliera di Cardmarket, letta tramite TCGdex. Si aggiorna da sola quando apri l'app.</p><button class="btn alt" data-act="refresh">${icon('refresh')}Aggiorna i prezzi ora</button></section>
+    <section class="pane"><h2>${icon('euro')}Prezzi</h2><p class="mute">Prezzi della <a href="https://www.cardmarket.com/it/Pokemon/Data/Price-Guide" target="_blank" rel="noopener">guida giornaliera di Cardmarket</a>, letta tramite TCGdex. Si aggiorna da sola quando apri l'app.</p><button class="btn alt" data-act="refresh">${icon('refresh')}Aggiorna i prezzi ora</button></section>
     <section class="pane"><h2>${icon('eye')}Riconoscimento</h2><p class="mute">Una carta entra da sola in collezione quando sono sicuro (affidabilità attorno al <b>${percent(trust.limit())}</b>), altrimenti va fra quelle da riconoscere meglio. ${st.right + st.wrong ? `Ho imparato da ${plural(st.right, 'conferma', 'conferme')} e ${plural(st.wrong, 'correzione', 'correzioni')}.` : 'La soglia si adatta alle tue conferme e correzioni.'}</p>
       <button class="btn alt" data-act="inbox">${icon('check')}Da riconoscere meglio (${inbox.toConfirm().length})</button>${st.right + st.wrong ? `<button class="btn alt" data-act="forget">${icon('undo')}Azzera l’apprendimento</button>` : ''}</section>
     <section class="pane"><h2>${icon('book')}Limiti del catalogo</h2><p class="mute">Carte e immagini vengono da TCGdex, un archivio libero curato da volontari. Non è completo:</p>
@@ -776,7 +778,7 @@ const opts = (o, s) => Object.entries(o).map(([k, v]) => `<option value="${k}" $
 const fields = (f) => `<div class="two"><div class="field"><label for="cond">Condizione</label><select id="cond">${opts(COND, f.cond)}</select></div><div class="field"><label for="lang">Lingua</label><select id="lang">${opts(LANG, f.lang)}</select></div></div>
   <div class="two"><div class="field"><span>Quantità</span><div class="step"><button data-step="-1" aria-label="Meno">−</button><output id="qty">${f.qty}</output><button data-step="1" aria-label="Più">+</button></div></div>
   <div class="field"><label for="buy">Pagata, cad. (€)</label><input id="buy" inputmode="decimal" placeholder="facoltativo" value="${f.buy != null ? String(f.buy).replace('.', ',') : ''}"></div></div>`;
-const statsHtml = (q) => (q ? `<div class="stats">${[['Minimo', q.low], ['1 giorno', q.avg1], ['7 giorni', q.avg7], ['30 giorni', q.avg30]].map(([l, n]) => `<div><b>${n ? eur(n, true) : '–'}</b>${l}</div>`).join('')}</div>${q.shared ? '<p class="mute">Prezzo della versione base: questa versione non è distinta su Cardmarket.</p>' : ''}` : '');
+const statsHtml = (q) => (q ? `<div class="stats">${[['Minimo', q.low], ['1 giorno', q.avg1], ['7 giorni', q.avg7], ['30 giorni', q.avg30]].map(([l, n]) => `<div><b>${n ? eur(n, true) : '–'}</b>${l}</div>`).join('')}</div><p class="mute">${cmDay(q.d)}.${q.shared ? ' È quello della versione base: questa versione non è distinta.' : ''}</p>` : '');
 
 function bindForm(f, onVariant, onQty = () => {}) {
   sheet.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { f.v = b.dataset.v; sheet.querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', x === b)); onVariant(); }; });
@@ -1091,7 +1093,7 @@ async function backup(withPhotos) {
 }
 function csv() {
   const q = (s) => { const t = String(s == null ? '' : s); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; }, n = (x) => (x ? x.toFixed(2).replace('.', ',') : '');
-  const lines = [['Nome', 'Set', 'Sigla', 'Numero', 'Rarità', 'Versione', 'Condizione', 'Lingua', 'Quantità', 'Prezzo', 'Totale', 'Pagata', 'Media 30 gg', 'Aggiunta', 'Nota']];
+  const lines = [['Nome', 'Set', 'Sigla', 'Numero', 'Rarità', 'Versione', 'Condizione', 'Lingua', 'Quantità', 'Prezzo', 'Totale', 'Pagata', 'Media 30 gg Cardmarket', 'Aggiunta', 'Nota']];
   for (const r of rows()) lines.push([r.card.name, r.card.set.name, r.card.set.code, r.card.num, cat.RARITY[r.card.rarity] || r.card.rarity, cat.variantLabel(r.v.key), r.it.cond, r.it.lang, r.it.qty, n(r.price), n(r.price * r.it.qty), n(r.it.buy), n(r.q && r.q.avg30), r.it.added.slice(0, 10), r.it.note]);
   return saveFile(`collezione-${today()}.csv`, 'text/csv', `\ufeff${lines.map((l) => l.map(q).join(';')).join('\r\n')}`);
 }

@@ -26,7 +26,7 @@ Usa sempre l'icona: i dati di Safari e quelli dell'app installata sono separati.
 - **Affidabilità**: una percentuale ricavata da quattro indizi (disegno, distacco dalla seconda, numero, nome). Pesi e soglia, che parte dal 95%, si adattano a conferme e correzioni.
 - **La tua foto**: ritagliata sull'immagine del catalogo e uniformata nella luce, si vede nella scheda della carta. Le icone usano sempre l'immagine del catalogo.
 - **Rimuovere**: scorri una carta verso sinistra. Per qualche secondo puoi annullare.
-- **Prezzi**: guida prezzi giornaliera di Cardmarket, ripubblicata dall'API gratuita TCGdex. L'API ufficiale di Cardmarket non è aperta ai privati.
+- **Prezzi**: guida prezzi giornaliera di Cardmarket, ripubblicata dall'API gratuita TCGdex. L'API ufficiale di Cardmarket non è aperta ai privati, ma la [guida prezzi](https://www.cardmarket.com/en/Pokemon/Data/Price-Guide) è pubblica e Cardmarket ne consente l'uso in siti e app (risposta dell'assistenza, dicembre 2026) a due condizioni: dire sempre agli utenti che i prezzi sono di Cardmarket e usare solo i [loghi ufficiali](https://help.cardmarket.com/en/Downloads). Godpack non usa loghi di Cardmarket.
 - **Dati**: collezione e foto (circa 0,25 MB a carta) restano nel telefono (IndexedDB), a meno che tu scelga di sincronizzarle. La copia di sicurezza, con o senza foto, si fa da *Altro*.
 
 ## Dal computer
@@ -121,6 +121,6 @@ I testi stanno in `docs/pc/arte.js`, `docs/pc/espansioni.js` e `tools/storie.txt
 | Testi dell'enciclopedia e raggruppamenti di carte: `docs/data/museo.json`, `docs/data/classi.json`, `docs/pc/arte.js`, `docs/pc/espansioni.js`, `tools/storie.txt`, `tools/classi_a_mano.txt`, `tools/pagine_espansioni.txt` | [CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/deed.it), da Bulbapedia: attribuzione, uso non commerciale, stessa licenza |
 | Catalogo da TCGdex (MIT), dati dei Pokémon da PokeAPI (BSD-3-Clause), OCR con Tesseract (Apache 2.0) | ciascuno la propria: testi in [docs/LICENZE-TERZE-PARTI.txt](docs/LICENZE-TERZE-PARTI.txt) |
 
-**Non sono coperti da queste licenze** immagini e testi delle carte, disegni e descrizioni del Pokédex, nomi e marchi Pokémon, prezzi di Cardmarket. Immagini, prezzi, testi delle carte e descrizioni non sono nel repository: l'app li carica da TCGdex e PokeAPI quando la usi. Godpack non ne concede alcun diritto; chi ripubblica o modifica l'app ne risponde in proprio.
+**Non sono coperti da queste licenze** immagini e testi delle carte, disegni e descrizioni del Pokédex, nomi e marchi Pokémon, prezzi di Cardmarket (vedi le condizioni sotto *Prezzi*). Immagini, prezzi, testi delle carte e descrizioni non sono nel repository: l'app li carica da TCGdex e PokeAPI quando la usi. Godpack non ne concede alcun diritto; chi ripubblica o modifica l'app ne risponde in proprio.
 
 Progetto amatoriale, gratuito e non ufficiale, non affiliato a Nintendo, The Pokémon Company, Cardmarket, TCGdex, PokeAPI o Bulbapedia. Pokémon e i nomi delle carte sono marchi dei rispettivi titolari.
