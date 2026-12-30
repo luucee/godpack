@@ -363,3 +363,8 @@ dl.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin:4
 @media (prefers-color-scheme:dark){.hit strong.no{color:#ffb27a}}
 .cmk{display:block;font-size:11px;font-weight:500;line-height:12px;color:var(--mute)}
 .hit .end strong:has(.cmk){display:block;line-height:20px}.hit .end .cmk{margin-top:2px}.hit .end strong:has(.cmk)+button{margin-bottom:-6px}
+
+/* senza immagini ufficiali: la tua foto oppure numero, nome ed espansione */
+.face{flex-direction:column;gap:4px;padding:3px}.face b,.face small{display:none}.miss .face{background:none;border:1px dashed var(--line)}
+.top .face b,.cmp .face b{display:block;font-size:15px;line-height:1.2;color:var(--ink)}.top .face small,.cmp .face small{display:block;font-size:12px;line-height:1.25}
+.shead+p~p{margin-top:10px}.shead+p~p+.btn{margin-top:16px}

@@ -51,7 +51,12 @@ export async function open(cfg) {
   const h = await head(cfg), sha = h.files.get(FILE);
   let data = null;
   if (sha) { try { data = await (await blob(cfg, sha)).json(); } catch (e) { if (e instanceof SyncError) throw e; } if (!data || data.app !== 'godpack' || !Array.isArray(data.items)) throw new SyncError('Il file della collezione nel repository è danneggiato.'); }
-  return { data, head: h, photo: async (id) => { const s = h.files.get(`${DIR}${id}.jpg`); return s ? new Blob([await (await blob(cfg, s)).arrayBuffer()], { type: 'image/jpeg' }) : null; } };
+  return { data, head: h, photo: async (id) => {
+    const s = h.files.get(`${DIR}${id}.jpg`);
+    // Repository pubblico senza token: GitHub concede poche letture all'ora, le foto passano dal sito dei file.
+    if (s && !cfg.token) { const r = await fetch(`https://raw.githubusercontent.com/${cfg.repo}/${h.commit}/${DIR}${encodeURIComponent(id)}.jpg`).catch(() => null); if (r && r.ok) return new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }); }
+    return s ? new Blob([await (await blob(cfg, s)).arrayBuffer()], { type: 'image/jpeg' }) : null;
+  } };
 }
 
 export function base64(buf) {

@@ -1,3 +1,4 @@
+import * as media from './media.js';
 import { numKey } from './match.js';
 
 export const RARITY = {
@@ -58,8 +59,10 @@ export async function load() {
 
 // Gallerie e Tesori Lucenti stanno nella cartella dell'espansione principale (swsh12.5gg -> swsh12.5).
 const folder = (id) => id.replace(/^(swsh[\d.]+)(gg|tg|sv)$/, '$1');
+// Vuoto se le immagini ufficiali non sono state attivate.
 export const image = (card, q = 'low', lang = card.it ? 'it' : 'en') =>
-  `https://assets.tcgdex.net/${lang}/${card.set.serie}/${folder(card.set.id)}/${card.num}/${q}.webp`;
+  media.url(`https://assets.tcgdex.net/${lang}/${card.set.serie}/${folder(card.set.id)}/${card.num}/${q}.webp`);
+export const logo = (s) => media.url(`https://assets.tcgdex.net/${s.it ? 'it' : 'en'}/${s.serie}/${s.id}/logo.webp`);
 export const printed = (card) => (card.reprint ? 'ristampa' : card.set.total && /^\d/.test(card.num) ? `${card.num}/${card.set.total}` : card.num);
 export const variantOf = (card, key) => card.variants.find((v) => v.key === key) || card.variants[0];
 // lingua 5 = italiano nei filtri di Cardmarket

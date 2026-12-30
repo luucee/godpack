@@ -10,6 +10,7 @@ import * as cl from '../js/classi.js';
 import * as dati from '../js/dati.js';
 import { artist, dex, artistCards, dexCards } from '../js/dati.js';
 import * as net from '../js/dettagli.js';
+import * as media from '../js/media.js';
 import { TINT, ty, rules } from '../js/testo.js';
 import * as st from './story.js';
 import * as mu from './museo.js';
@@ -55,19 +56,24 @@ async function loadExtra() {
   const [m, k] = await Promise.all([get('museo.json'), get('colori.bin', true), dati.load()]);
   dexData = dati.dexData;
   st.prepare(cat.sets, { artist, dex }); mu.prepare(cat.cards, k, m);
-  enc = create({ view, esc, plural, href, pic, tile, wall, cat, artist, dex, artistCards, dexCards, dexData, setMark, bar, artwork, lost, byValue, own: (c) => open.own.has(c.id) });
+  enc = create({ view, esc, plural, href, pic, tile, wall, cat, artist, dex, artistCards, dexCards, dexData, setMark, bar, drawing, lost, byValue, own: (c) => open.own.has(c.id) });
 }
 const form = (n, c) => net.form(dexData, n, c), artwork = net.artwork, line = (n) => net.line(dexData, n);
 const flavor = (n) => net.flavor(n, dexData.versions), details = net.details;
 
 /* ---------- pezzi di pagina ---------- */
-// Immagine italiana, poi inglese, poi la tua foto; se manca tutto resta il nome.
-const pic = (c, q = 'low', eager = false) => `<span class="pic"><span class="none">${esc(c.name)}<small>${esc(cat.printed(c))}</small></span><img ${eager ? '' : 'loading="lazy"'} alt="${esc(c.name)}" src="${cat.image(c, q)}" data-en="${c.it ? cat.image(c, q, 'en') : ''}" data-cid="${esc(c.id)}"></span>`;
+// Immagine italiana, poi inglese, poi la tua foto; se manca tutto resta il nome. Con le immagini ufficiali spente solo la tua foto.
+const shotOf = (id) => open && open.rows.find((x) => x.card.id === id && x.it.photo && open.has(x.it.photo));
+const pic = (c, q = 'low', eager = false) => `<span class="pic"><span class="none">${esc(c.name)}<small>${esc(cat.printed(c))}</small></span>${media.on() ? `<img ${eager ? '' : 'loading="lazy"'} alt="${esc(c.name)}" src="${cat.image(c, q)}" data-en="${c.it ? cat.image(c, q, 'en') : ''}" data-cid="${esc(c.id)}">` : shotOf(c.id) ? `<img alt="La tua ${esc(c.name)}" data-shot="${esc(c.id)}">` : ''}</span>`;
+const drawing = (id) => (media.on() ? `<img loading="lazy" alt="" src="${artwork(id)}">` : '');
+// Le tue foto si leggono dal repository solo quando entrano nello schermo.
+const lazy = new IntersectionObserver((es) => es.forEach(async (e) => { if (!e.isIntersecting) return; const i = e.target, r = shotOf(i.dataset.shot); lazy.unobserve(i); const u = r && await open.photo(r.it.photo); if (u) i.src = u; else i.remove(); }), { rootMargin: '300px' });
+new MutationObserver(() => view.querySelectorAll('[data-shot]').forEach((i) => { if (!i.dataset.seen) { i.dataset.seen = 1; lazy.observe(i); } })).observe(view, { childList: true, subtree: true });
 document.addEventListener('error', async (e) => {
   const i = e.target;
   if (i.tagName !== 'IMG') return;
   if (i.dataset.en) { i.src = i.dataset.en; i.dataset.en = ''; return; }
-  const r = i.dataset.cid && open && open.rows.find((x) => x.card.id === i.dataset.cid && x.it.photo && open.has(x.it.photo));
+  const r = i.dataset.cid && shotOf(i.dataset.cid);
   delete i.dataset.cid;
   const u = r && await open.photo(r.it.photo);
   if (u) i.src = u; else i.remove();
@@ -77,7 +83,7 @@ const href = (...p) => `#/${p.map(encodeURIComponent).join('/')}`;
 const tile = (c, foot = '', cls = '') => { const n = open ? open.own.get(c.id) || 0 : 0; return `<a class="tile ${n || !open ? '' : 'miss'} ${cls}" href="${href('carta', c.id)}">${pic(c)}${n > 1 ? `<i class="n">×${n}</i>` : ''}<b>${esc(c.name)}</b><small>${foot || `${esc(c.set.name)} · ${esc(cat.printed(c))}`}</small></a>`; };
 const change = (p) => (Math.abs(p) < 0.005 ? '' : `<span class="${p > 0 ? 'up' : 'down'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p * 100).toFixed(0)}%</span>`);
 const wall = (l, foot, cls = '') => `<div class="wall ${cls}">${l.map((c) => tile(c, foot && foot(c))).join('')}</div>`;
-const setMark = (s) => `<img class="logo-set" loading="lazy" alt="" src="https://assets.tcgdex.net/${s.it ? 'it' : 'en'}/${s.serie}/${s.id}/logo.webp">`;
+const setMark = (s) => (media.on() ? `<img class="logo-set" loading="lazy" alt="" src="${cat.logo(s)}">` : '');
 const ownedIn = (l) => l.filter((c) => open.own.has(c.id)).length;
 const cmNote = () => { const d = [...pr.prices.values()].reduce((m, p) => (p.last.d > m ? p.last.d : m), ''); return d ? `<p class="mute">Valori dai prezzi Cardmarket del ${st.longDate(d)}</p>` : ''; };
 const bar = (n, all) => `<span class="prog" role="img" aria-label="${n} su ${all}"><i style="width:${all ? (n / all) * 100 : 0}%"></i></span>`;
@@ -151,7 +157,7 @@ function dexList() {
   const have = new Set([...open.own.keys()].flatMap((id) => dex(cat.byId.get(id)))), gens = dexData.regions, g = ui.gen || '1', l = Object.entries(dexData.species).filter(([, p]) => String(p.gen) === g);
   const got = l.filter(([n]) => have.has(+n)).length;
   view.innerHTML = `<section><h1>Pokédex</h1><p class="big">${have.size} Pokémon su ${Object.keys(dexData.species).length} hanno almeno una tua carta</p><div class="filters"><span class="seg">${Object.entries(gens).map(([k, r]) => `<button data-g="${k}" aria-pressed="${k === g}">${esc(r)}</button>`).join('')}</span></div>
-    <p class="mute">${esc(gens[g])}: ${got} di ${l.length}</p><div class="dex">${l.map(([n, p]) => `<a class="${have.has(+n) ? '' : 'miss'}" href="${href('pokemon', n)}"><img loading="lazy" alt="" src="${artwork(p.b[0])}"><b>${esc(p.n)}</b><small>${n}</small></a>`).join('')}</div></section>`;
+    <p class="mute">${esc(gens[g])}: ${got} di ${l.length}</p><div class="dex">${l.map(([n, p]) => `<a class="${have.has(+n) ? '' : 'miss'}" href="${href('pokemon', n)}">${drawing(p.b[0])}<b>${esc(p.n)}</b><small>${n}</small></a>`).join('')}</div></section>`;
   view.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { ui.gen = b.dataset.g; dexList(); }; });
 }
 const STATS = ['PS', 'Attacco', 'Difesa', 'Att. speciale', 'Dif. speciale', 'Velocità'];
@@ -160,12 +166,12 @@ function pokemonHtml(n, c, full) {
   const p = dexData.species[n];
   if (!p) return '';
   const { b, label } = form(n, c), fam = line(n), first = st.firstOf(n);
-  return `<div class="mon"><img class="art" alt="Illustrazione ufficiale di ${esc(p.n)}" src="${artwork(b[0])}"><div><${full ? 'h1' : 'h2'}>${full ? esc(p.n) : `<a class="plain" href="${href('pokemon', n)}">${esc(p.n)}</a>`}</${full ? 'h1' : 'h2'}>
+  return `<div class="mon">${media.on() ? `<img class="art" alt="Illustrazione ufficiale di ${esc(p.n)}" src="${artwork(b[0])}">` : ''}<div><${full ? 'h1' : 'h2'}>${full ? esc(p.n) : `<a class="plain" href="${href('pokemon', n)}">${esc(p.n)}</a>`}</${full ? 'h1' : 'h2'}>
     <p class="big">${esc(p.g)}${p.kind ? `, ${p.kind}` : ''}${label ? `, ${label}` : ''}</p><p>${b[3].map((t) => `<span class="type t${t}">${esc(dexData.types[t])}</span>`).join(' ')}</p>
-    <blockquote data-flavor="${n}"></blockquote>
+    ${media.on() ? `<blockquote data-flavor="${n}"></blockquote>` : ''}
     <dl class="facts"><div><dt>Numero</dt><dd>${n}</dd></div><div><dt>Regione</dt><dd>${esc(dexData.regions[p.gen] || '')}</dd></div><div><dt>Altezza</dt><dd>${it1(b[1] / 10)} m</dd></div><div><dt>Peso</dt><dd>${it1(b[2] / 10)} kg</dd></div><div><dt>Abilità</dt><dd>${b[5].map(esc).join(', ')}</dd></div>${first ? `<div><dt>Prima espansione</dt><dd><a href="${href('espansione', first.id)}">${esc(first.name)}</a>, ${first.date.slice(0, 4)}</dd></div>` : ''}</dl></div>
     <table class="bars stats"><caption>Statistiche di base</caption><tbody>${b[4].map((v, i) => `<tr><th scope="row">${STATS[i]}</th><td>${bar(Math.min(v, 200), 200)}</td><td class="num">${v}</td></tr>`).join('')}</tbody></table></div>
-    ${fam.length > 1 ? `<h3>Evoluzioni</h3><div class="fam">${fam.map((k) => { const q = dexData.species[k]; return `<a class="${k === +n ? 'now' : ''}" href="${href('pokemon', k)}"><img loading="lazy" alt="" src="${artwork(q.b[0])}"><b>${esc(q.n)}</b><small>${q.from ? `${esc(q.how || 'si evolve')} da ${esc(dexData.species[q.from].n)}` : 'forma iniziale'}</small></a>`; }).join('')}</div>` : ''}`;
+    ${fam.length > 1 ? `<h3>Evoluzioni</h3><div class="fam">${fam.map((k) => { const q = dexData.species[k]; return `<a class="${k === +n ? 'now' : ''}" href="${href('pokemon', k)}">${drawing(q.b[0])}<b>${esc(q.n)}</b><small>${q.from ? `${esc(q.how || 'si evolve')} da ${esc(dexData.species[q.from].n)}` : 'forma iniziale'}</small></a>`; }).join('')}</div>` : ''}`;
 }
 async function fillFlavor() {
   for (const q of view.querySelectorAll('[data-flavor]')) {
@@ -184,12 +190,12 @@ function oneCard(id) {
   const c = cat.byId.get(id), me = ++turn;
   if (!c) return lost();
   const mine = open.rows.filter((r) => r.card === c), a = artist(c), shot = mine.find((r) => r.it.photo && open.has(r.it.photo)), wished = (open.data.wish || []).some((w) => w.cid === id), i = c.set.cards.indexOf(c), near = [c.set.cards[i - 1], c.set.cards[i + 1]];
-  view.innerHTML = `<article class="card"><div class="stage"><nav class="hop">${near[0] ? `<a href="${href('carta', near[0].id)}">← ${esc(near[0].num)}</a>` : '<span></span>'}${near[1] ? `<a href="${href('carta', near[1].id)}">${esc(near[1].num)} →</a>` : ''}</nav><span class="tilt" id="face">${pic(c, 'high', true)}</span>${shot ? '<span class="seg"><button data-w="cat" aria-pressed="true">Catalogo</button><button data-w="me" aria-pressed="false">La mia</button></span>' : ''}</div>
+  view.innerHTML = `<article class="card"><div class="stage"><nav class="hop">${near[0] ? `<a href="${href('carta', near[0].id)}">← ${esc(near[0].num)}</a>` : '<span></span>'}${near[1] ? `<a href="${href('carta', near[1].id)}">${esc(near[1].num)} →</a>` : ''}</nav><span class="tilt" id="face">${pic(c, 'high', true)}</span>${shot && media.on() ? '<span class="seg"><button data-w="cat" aria-pressed="true">Catalogo</button><button data-w="me" aria-pressed="false">La mia</button></span>' : ''}</div>
     <div class="info"><h1>${esc(c.name)}</h1><p class="big"><a href="${href('espansione', c.set.id)}">${esc(c.set.name)}</a> · ${esc(cat.printed(c))} · ${esc(rar(c))}</p>
       ${cl.of(c).length ? `<p class="tags">${cl.of(c).map((k) => `<a href="${href('classe', k)}" title="${esc(cl.INFO[k].text)}">${esc(cl.INFO[k].name)}</a>`).join('')}</p>` : ''}
       <div id="money"></div>
       ${mine.length ? `<h2>${mine.length > 1 || mine[0].it.qty > 1 ? 'Le tue copie' : 'La tua copia'}</h2><ul class="copies">${mine.map((r) => `<li><b>${r.it.qty > 1 ? `${r.it.qty} × ` : ''}${esc(cat.variantLabel(r.v.key))}</b> ${COND[r.it.cond] || ''}, ${(LANG[r.it.lang] || '').toLowerCase()}, aggiunta il ${dateOf(r.it.added)}${r.it.buy != null ? `, pagata ${eur(r.it.buy)}` : ''}${r.it.note ? `<br><span class="mute">${esc(r.it.note)}</span>` : ''}</li>`).join('')}</ul>` : `<p class="note">${wished ? 'Ti manca, ma è nei tuoi desideri.' : 'Non è nella tua collezione.'}</p>`}
-      <div id="rules"><p class="mute">Leggo il testo della carta…</p></div></div></article>${enc.cardScenes(c)}
+      <div id="rules">${media.on() ? '<p class="mute">Leggo il testo della carta…</p>' : ''}</div></div></article>${enc.cardScenes(c)}
     ${dex(c).map((n) => `<section>${pokemonHtml(n, c)}</section>`).join('')}
     <div class="cols two">${a ? `<section><h2>Illustrata da <a class="plain" href="${href('illustratore', a)}">${esc(a)}</a></h2>${(() => { const o = artistCards.get(a).filter((x) => x !== c), k = [...o.filter((x) => open.own.has(x.id)), ...o.filter((x) => !open.own.has(x.id))].slice(0, 5); return k.length ? `<div class="shelf show">${k.map((x) => tile(x)).join('')}</div>` : '<p class="mute">È la sua unica carta nel catalogo.</p>'; })()}</section>` : ''}
     <section><h2>L’espansione <a class="plain" href="${href('espansione', c.set.id)}">${esc(c.set.name)}</a></h2>${enc.setExtra(c.set)}${storyHtml(c.set, true)}</section></div>${enc.cardExtra(c)}`;
@@ -204,9 +210,9 @@ function oneCard(id) {
   details(c).then((d) => {
     if (me !== turn) return;
     for (const p of pr.extract(d)) { const r = pr.record(pr.prices.get(p.idProduct), p); pr.prices.set(r.cm, r); }
-    money(); $('#rules').innerHTML = rules(d);
+    money(); if (media.on()) $('#rules').innerHTML = rules(d);
     $('.stage').style.setProperty('--tint', TINT[ty((d.types || [])[0])] || '#33415f');
-  }).catch(() => { if (me === turn) $('#rules').innerHTML = '<p class="mute">Testo della carta non disponibile adesso.</p>'; });
+  }).catch(() => { if (me === turn && media.on()) $('#rules').innerHTML = '<p class="mute">Testo della carta non disponibile adesso.</p>'; });
   view.querySelectorAll('[data-w]').forEach((b) => { b.onclick = async () => {
     const own = b.dataset.w === 'me', u = own && await open.photo(shot.it.photo);
     if (me !== turn || (own && !u)) return;
@@ -263,7 +269,7 @@ function top(page = '') {
 function route() {
   const [page = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch (e) { return ''; } });
   turn++; $('#hits').hidden = true;
-  top(page);
+  top(page); paintMedia();
   if (!open || page === 'collezioni') { bookList(); return; }
   ({ '': home, carte: cards, espansioni: setList, pokedex: dexList, carta: oneCard, espansione: oneSet, pokemon, ...enc.pages }[page] || lost)(arg);
   scrollTo(0, 0);
@@ -287,6 +293,21 @@ hits.onclick = (e) => { if (e.target.closest('a')) { hits.hidden = true; q.value
 q.onkeydown = (e) => { if (e.key === 'Enter' && $('a', hits) && !hits.hidden) { $('a', hits).click(); } };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hits.hidden = true; if (e.key === '/' && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
 document.addEventListener('click', (e) => { if (!e.target.closest('#hits,.find')) hits.hidden = true; });
+
+/* ---------- immagini e testi ufficiali: spenti finché non li attivi ---------- */
+let asking = false;
+function paintMedia() {
+  const box = $('#media'), b = $('#official');
+  document.body.classList.toggle('noimg', !media.on());
+  b.textContent = media.on() ? 'Spegni immagini e testi ufficiali' : 'Attiva immagini e testi ufficiali';
+  b.hidden = !open; box.hidden = !open || (media.asked() && !asking);
+  if (box.hidden) { box.innerHTML = ''; return; }
+  if (box.innerHTML) return;
+  box.innerHTML = `<div><h2>Vuoi caricare immagini e testi ufficiali?</h2><p>Godpack non li contiene. Può leggere immagini e testi delle carte, disegni e descrizioni del Pokédex da due archivi gratuiti, TCGdex e PokeAPI. Sono opere di Nintendo e The Pokémon Company e questi archivi <b>non sono ufficiali</b>: attivali solo per uso personale.</p><p class="mute">Senza, vedi le tue foto oppure nome e numero. La scelta vale per questo browser e si cambia in fondo a ogni pagina.</p></div><p><button class="btn" data-m="1">Sì, attiva</button><button class="btn" data-m="0">No, senza immagini ufficiali</button></p>`;
+  box.querySelectorAll('[data-m]').forEach((x) => { x.onclick = () => setMedia(x.dataset.m === '1'); });
+}
+async function setMedia(v) { asking = false; const done = media.set(v); route(); await done; }
+$('#official').onclick = () => { if (media.on()) setMedia(false); else { asking = true; paintMedia(); scrollTo(0, 0); $('#media [data-m]').focus(); } };
 
 /* ---------- versione del sito ---------- */
 const ver = $('#ver');

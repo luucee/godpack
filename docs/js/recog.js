@@ -46,6 +46,7 @@ export function session() {
     lock() { held = mean && unit(mean); heldTop = held ? art.nearest(held, 1)[0].i : -1; },
     get swapped() { return swap > 1; }, // davanti alla fotocamera c'è già un'altra carta
     get locked() { return !!held; },
+    same: (im, quad) => { const m = held || (mean && unit(mean)); return !m || dot(m, art.see(im, quad)) > 0.6; },
     other(im, quad) { // non è più la carta di prima
       const E = art.see(im, quad), a = dot(held, E);
       if (a < 0.4 || a > 0.72) return a < 0.4;

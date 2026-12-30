@@ -13,6 +13,7 @@ import * as pile from './pile.js';
 import * as cl from './classi.js';
 import * as dati from './dati.js';
 import * as scheda from './scheda.js';
+import * as media from './media.js';
 import { parseRepo, newRepoUrl, newTokenUrl } from './github.js';
 import { icon } from './icons.js';
 import { VERSION, DATE, newest } from './version.js';
@@ -51,8 +52,17 @@ function toast(t, undo, end, label = 'Annulla') {
   }
   toastT = setTimeout(() => { el.classList.remove('on', 'act'); if (toastEnd) toastEnd(); toastEnd = null; }, undo ? 6000 : 2600);
 }
-// L'icona è sempre quella del catalogo; la tua foto si apre dalla scheda.
-const thumb = (c, q = 'low', extra = '') => `<span class="thumb">${extra}${esc(c.num)}<img loading="lazy" crossorigin="anonymous" alt="" data-en="${c.it ? cat.image(c, q, 'en') : ''}" src="${cat.image(c, q)}"></span>`;
+// La foto più recente che hai di ogni carta: è la sua icona quando le immagini ufficiali sono spente.
+let shots = null;
+function shotOf(c) {
+  if (!shots) { shots = new Map(); for (const i of [...items.values()].sort((a, b) => (a.added < b.added ? -1 : 1))) if (i.photo) shots.set(i.cid, i.photo); queueMicrotask(() => { shots = null; }); }
+  return shots.get(c.id);
+}
+// Senza immagine: nome, numero ed espansione, che si vedono se il riquadro è abbastanza grande.
+const face = (c, extra = '', shot = '', full = '', mark = false) => `<span class="thumb face" ${mark ? `data-face="${esc(c.id)}"` : ''}>${extra}<b>${esc(c.name)}</b>${esc(c.num)}<small>${esc(c.set.name)}</small>${shot ? `<img alt="" data-photo="${esc(shot)}" ${full ? 'data-full="1"' : ''}>` : ''}</span>`;
+// L'icona è quella del catalogo, se l'hai attivata; la tua foto si apre dalla scheda.
+const thumb = (c, q = 'low', extra = '') => (media.on() ? `<span class="thumb">${extra}${esc(c.num)}<img loading="lazy" crossorigin="anonymous" alt="" data-en="${c.it ? cat.image(c, q, 'en') : ''}" src="${cat.image(c, q)}"></span>` : face(c, extra, shotOf(c), q === 'high', true));
+const official = (c) => (media.on() ? thumb(c, 'high') : face(c)); // accanto alla tua foto, per il confronto
 // Immagine italiana assente: prova quella inglese, poi resta il numero della carta.
 document.addEventListener('error', (e) => {
   const i = e.target;
@@ -415,6 +425,7 @@ async function keepPhoto(itemId, canvas, replace) {
   const now = items.get(itemId);
   if (!now) return photos.remove(id); // annullata nel frattempo
   const up = { ...now, photo: id, flaw };
+  document.querySelectorAll('[data-face]').forEach((e) => { if (e.dataset.face === up.cid && !e.querySelector('img')) e.insertAdjacentHTML('beforeend', `<img alt="" data-photo="${esc(id)}">`); });
   if (!flaw) delete up.flaw;
   items.set(itemId, up);
   await store.put('items', up);
@@ -622,7 +633,7 @@ function quick(id, at = 0, v = '', picked = false) {
   const pre = c && pile.version(c, DEF.v);
   if (two && !v && !pre.chk) v = pre.v;
   openSheet(`${head(left > 1 ? `Ne restano ${left}` : 'L’ultima')}
-    <div class="duel"><div class="cmp"><button data-act="zoom" data-id="${esc(s.id)}">${mine(s.id)}<small>La tua${s.flaw === 'blur' ? ', sfocata' : s.flaw ? ', con un riflesso' : ''}</small></button><div>${c ? thumb(c, 'high').replace(' loading="lazy"', '') : '<span class="thumb">?</span>'}<small>Catalogo</small></div></div><i class="say no">Dopo</i><i class="say ok">È lei</i>
+    <div class="duel"><div class="cmp"><button data-act="zoom" data-id="${esc(s.id)}">${mine(s.id)}<small>La tua${s.flaw === 'blur' ? ', sfocata' : s.flaw ? ', con un riflesso' : ''}</small></button><div>${c ? official(c).replace(' loading="lazy"', '') : '<span class="thumb">?</span>'}<small>Catalogo</small></div></div><i class="say no">Dopo</i><i class="say ok">È lei</i>
     <p class="who"><b>${c ? esc(c.name) : 'Non riconosciuta'}</b><small>${c ? `${esc(c.set.name)} · ${esc(cat.printed(c))} · ${esc(cat.RARITY[c.rarity] || c.rarity)}` : 'Cercala per nome, oppure lasciala per dopo'}</small></p></div>
     ${open ? '<p class="check">Esistono originale e ristampa con lo stesso numero. Guarda il logo dell’anniversario e scegli qui sotto.</p>' : ''}
     ${two && !open ? `<div class="wrap mid">${c.variants.map((x) => `<button class="chip" data-v="${esc(x.key)}" aria-pressed="${x.key === v}">${esc(cat.variantLabel(x.key))}</button>`).join('')}</div>` : ''}
@@ -735,9 +746,10 @@ function more() {
     ${PC ? `<section class="pane" id="sync">${syncHtml()}</section>` : ''}
     <section class="pane"><h2>${icon('table')}Inventario</h2><p class="mute">Esporta l'elenco per Excel o Numbers.</p><button class="btn alt" data-act="csv" ${own ? '' : 'disabled'}>${icon('table')}Esporta CSV</button></section>
     <section class="pane"><h2>${icon('euro')}Prezzi</h2><p class="mute">Prezzi della <a href="https://www.cardmarket.com/it/Pokemon/Data/Price-Guide" target="_blank" rel="noopener">guida giornaliera di Cardmarket</a>, letta tramite TCGdex. Si aggiorna da sola quando apri l'app.</p><button class="btn alt" data-act="refresh">${icon('refresh')}Aggiorna i prezzi ora</button></section>
+    <section class="pane"><h2>${icon('image')}Immagini e testi ufficiali</h2><p class="mute">${media.on() ? 'Attivi: li carico da TCGdex e PokeAPI, archivi non ufficiali. Spegnendoli cancello le immagini salvate su questo iPhone.' : 'Spenti: vedi le tue foto, oppure nome e numero della carta.'}</p><button class="btn alt" data-act="${media.on() ? 'mediaoff' : 'media'}">${media.on() ? 'Spegni' : 'Attiva…'}</button></section>
     <section class="pane"><h2>${icon('eye')}Riconoscimento</h2><p class="mute">Una carta entra da sola in collezione quando sono sicuro (affidabilità attorno al <b>${percent(trust.limit())}</b>), altrimenti va fra quelle da riconoscere meglio. ${st.right + st.wrong ? `Ho imparato da ${plural(st.right, 'conferma', 'conferme')} e ${plural(st.wrong, 'correzione', 'correzioni')}.` : 'La soglia si adatta alle tue conferme e correzioni.'}</p>
       <button class="btn alt" data-act="inbox">${icon('check')}Da riconoscere meglio (${inbox.toConfirm().length})</button>${st.right + st.wrong ? `<button class="btn alt" data-act="forget">${icon('undo')}Azzera l’apprendimento</button>` : ''}</section>
-    <section class="pane"><h2>${icon('book')}Limiti del catalogo</h2><p class="mute">Carte e immagini vengono da TCGdex, un archivio libero curato da volontari. Non è completo:</p>
+    <section class="pane"><h2>${icon('book')}Limiti del catalogo</h2><p class="mute">L’elenco delle carte viene da TCGdex, un archivio libero curato da volontari. Non è completo:</p>
       <ul class="facts"><li><b id="noimg">…</b> non hanno immagine: le riconosco solo leggendo nome e numero. Mancano soprattutto promo, Trionfo dei Draghi, kit per principianti, McDonald’s e parte di Aquapolis e Skyridge.</li>
       <li><b>${plural(lim.en, 'carta', 'carte')}</b> sono presenti solo in inglese: spesso non sono mai uscite in italiano, a volte manca la traduzione.</li>
       <li><b>${plural(lim.nocm, 'carta', 'carte')}</b> non sono collegate a Cardmarket: il prezzo resta «n.d.».</li>
@@ -753,12 +765,29 @@ function more() {
   view.querySelector('#restore').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 }
 
+// Chiede se caricare il materiale ufficiale: al primo avvio e quando vuoi, da Altro o dalla scheda di una carta.
+function mediaSheet() {
+  openSheet(`<div class="shead"><h2>Immagini e testi ufficiali</h2></div>
+    <p>Godpack non contiene le immagini delle carte. Se vuoi, può caricarle insieme ai testi delle carte e del Pokédex da due archivi gratuiti, TCGdex e PokeAPI.</p>
+    <p>Sono opere di Nintendo e The Pokémon Company e questi archivi <b>non sono ufficiali</b>. Attivale solo per uso personale.</p>
+    <p class="mute">Se dici di no vedi le tue foto, oppure nome e numero. Riconoscimento, inventario e prezzi restano uguali; il ritaglio delle foto può essere un po’ meno preciso. Puoi cambiare idea in Altro.</p>
+    <button class="btn alt" data-act="mediaon">Sì, attiva</button><button class="btn alt" data-act="mediaoff">No, senza immagini ufficiali</button>`, 'media');
+}
+async function setMedia(v) {
+  const had = media.on();
+  const done = media.set(v);
+  if (!sheet.hidden) closeSheet();
+  if (tab !== 'scan') render(true);
+  await done;
+  toast(v ? 'Immagini e testi ufficiali attivi' : had ? 'Spenti: ho tolto le immagini salvate' : 'Spenti. Puoi attivarli in Altro');
+}
+
 /* ---------- pannelli ---------- */
 let sheetToken = 0;
 let here = null, goBack = null; // here: riapre la scheda che stai guardando; goBack: quella da cui sei arrivato
 let sheetKind = '', ctxScan = null; // ctxScan: foto in attesa di un nome
 function openSheet(html, kind = '') { sheetToken++; sheetKind = kind; ctxScan = null; fixing = null; here = goBack = null; scan.pause(true); sheet.innerHTML = html; sheet.hidden = shade.hidden = false; sheet.scrollTop = 0; return sheetToken; }
-function closeSheet() { if (ctxScan && ctxScan.live && pick) looked = { card: pick.card, at: Date.now() }; here = goBack = null; sheetToken++; sheetKind = ''; ctxScan = null; fixing = null; if (tab === 'scan' && !many) { if (view.querySelector('video')) scan.pause(false); else scanView(); } sheet.hidden = shade.hidden = true; sheet.innerHTML = ''; }
+function closeSheet() { if (sheetKind === 'media' && !media.asked()) { setMedia(false); return; } if (ctxScan && ctxScan.live && pick) looked = { card: pick.card, at: Date.now() }; here = goBack = null; sheetToken++; sheetKind = ''; ctxScan = null; fixing = null; if (tab === 'scan' && !many) { if (view.querySelector('video')) scan.pause(false); else scanView(); } sheet.hidden = shade.hidden = true; sheet.innerHTML = ''; }
 const head = (t) => `<div class="shead"><h2>${t}</h2><button class="close" data-act="close" aria-label="Chiudi">${icon('close')}</button></div>`;
 const mine = (id) => `<span class="thumb"><img data-photo="${esc(id)}" data-full="1" alt="La tua foto"></span>`;
 // Da dove viene il riconoscimento: un punteggio complessivo e i singoli indizi.
@@ -772,7 +801,7 @@ function scoreHtml(clues, twins) {
     <dt>Nome letto</dt><dd><span>${clues.name ? 'coincide' : 'non usato o non leggibile'}</span></dd></dl></details>`;
 }
 // photo: foto da confermare, mostrata accanto a quella del catalogo.
-const top = (c, p, photo) => `${photo ? `<div class="cmp"><button data-act="zoom" data-id="${esc(photo)}">${mine(photo)}<small>La tua</small></button><div>${thumb(c, 'high')}<small>Catalogo</small></div></div>` : ''}<div class="top">${photo ? '' : `<div class="pic">${thumb(c, 'high')}</div>`}<div><h3>${esc(c.name)}</h3><p class="mute">${esc(c.set.name)}<br>${esc(cat.printed(c))} · ${esc(cat.RARITY[c.rarity] || c.rarity)}</p><p class="price" id="p">${p}</p><p id="pc"></p></div></div>`;
+const top = (c, p, photo) => `${photo ? `<div class="cmp"><button data-act="zoom" data-id="${esc(photo)}">${mine(photo)}<small>La tua</small></button><div>${official(c)}<small>Catalogo</small></div></div>` : ''}<div class="top">${photo ? '' : `<div class="pic">${thumb(c, 'high')}</div>`}<div><h3>${esc(c.name)}</h3><p class="mute">${esc(c.set.name)}<br>${esc(cat.printed(c))} · ${esc(cat.RARITY[c.rarity] || c.rarity)}</p><p class="price" id="p">${p}</p><p id="pc"></p></div></div>`;
 const variantField = (c, sel) => (c.variants.length > 1 ? `<div class="field"><span>Versione</span><div class="wrap">${c.variants.map((v) => `<button class="chip" data-v="${esc(v.key)}" aria-pressed="${v.key === sel}">${esc(cat.variantLabel(v.key))}</button>`).join('')}</div></div>` : `<div class="field"><span>Versione</span>${esc(cat.variantLabel(sel))}</div>`);
 const opts = (o, s) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === s ? 'selected' : ''}>${o === COND ? `${k} · ${v}` : v}</option>`).join('');
 const fields = (f) => `<div class="two"><div class="field"><label for="cond">Condizione</label><select id="cond">${opts(COND, f.cond)}</select></div><div class="field"><label for="lang">Lingua</label><select id="lang">${opts(LANG, f.lang)}</select></div></div>
@@ -896,11 +925,12 @@ function tell(card, token) {
 function itemSheet(id) {
   const r = info(items.get(id));
   const f = { ...r.it, v: r.v.key };
-  const token = openSheet(`${head('In collezione')}${top(r.card, '…')}<div id="tags">${scheda.tags(r.card)}</div>${r.it.photo ? `<div class="seg" role="group" aria-label="Immagine"><button data-act="cata" data-id="${esc(id)}" aria-pressed="true">${icon('book')}Catalogo</button><button data-act="mine" data-id="${esc(id)}" aria-pressed="false">${icon('camera')}La mia carta</button></div>` : ''}${r.it.seen === false ? `<div class="twin"><b>È davvero lei?</b><p>L’ho aggiunta da sola. La tua risposta mi insegna quanto fidarmi.</p><div class="wrap"><button class="chip" data-act="right" data-id="${esc(id)}">${icon('check')}Sì, è lei</button><button class="chip" data-act="fix" data-id="${esc(id)}">${icon('edit')}No, correggi</button></div></div>` : ''}${scoreHtml(r.it.clues, r.card.twins)}<div id="st"></div><section class="chart" id="chart"></section>
+  const token = openSheet(`${head('In collezione')}${top(r.card, '…')}<div id="tags">${scheda.tags(r.card)}</div>${r.it.photo && media.on() ? `<div class="seg" role="group" aria-label="Immagine"><button data-act="cata" data-id="${esc(id)}" aria-pressed="true">${icon('book')}Catalogo</button><button data-act="mine" data-id="${esc(id)}" aria-pressed="false">${icon('camera')}La mia carta</button></div>` : ''}${r.it.seen === false ? `<div class="twin"><b>È davvero lei?</b><p>L’ho aggiunta da sola. La tua risposta mi insegna quanto fidarmi.</p><div class="wrap"><button class="chip" data-act="right" data-id="${esc(id)}">${icon('check')}Sì, è lei</button><button class="chip" data-act="fix" data-id="${esc(id)}">${icon('edit')}No, correggi</button></div></div>` : ''}${scoreHtml(r.it.clues, r.card.twins)}<div id="st"></div><section class="chart" id="chart"></section>
     ${f.flaw && f.photo ? `<p class="check">La tua foto è ${f.flaw === 'blur' ? 'sfocata' : 'rovinata da un riflesso'}: puoi rifarla qui sotto.</p>` : ''}${f.chk ? '<p class="check">Controlla la versione: normale e reverse hanno lo stesso numero ma prezzi diversi.</p>' : ''}
     ${variantField(r.card, f.v)}${fields(f)}<div class="two"><div class="field"><label for="manual">Il tuo prezzo (€)</label><input id="manual" inputmode="decimal" placeholder="usa Cardmarket" value="${f.manual != null ? String(f.manual).replace('.', ',') : ''}"></div>
     <div class="field"><label for="note">Nota</label><input id="note" maxlength="200" placeholder="es. scatola 2" value="${esc(f.note || '')}"></div></div>
     <div class="stack"><button class="btn" id="save">${icon('check')}Salva</button><button class="btn alt" data-act="shoot" data-id="${esc(id)}">${icon('camera')}${r.it.photo ? 'Rifai la foto' : 'Aggiungi la tua foto'}</button><a class="btn alt" id="cm" target="_blank" rel="noopener">${icon('shop')}Vedi le offerte su Cardmarket</a><button class="btn warn" id="del">${icon('trash')}Rimuovi dalla collezione</button></div><div id="about"></div>`);
+  if (!media.on()) showMine(id);
   here = () => itemSheet(id);
   tell(r.card, token);
   const paint = async () => {
@@ -1207,7 +1237,7 @@ document.addEventListener('click', (e) => {
     itis: () => confirmScan(id), right: () => rightItem(id), fix: () => fixSheet(id), undopage: undoPage, forget: () => { trust.forget(); render(true); toast('Apprendimento azzerato'); },
     link: linkSheet, unlink: () => { sync.disconnect(); paintSync(); toast('Scollegato: la copia nel repository resta com’è'); }, sync: () => sync.run().catch(() => {}),
     other: () => confirmLink({ cfg: { ...sync.config(), private: true, open: !sync.config().private || undefined }, remote: sync.state.other }),
-    reload, close: closeSheet, search: searchSheet, item: () => itemSheet(id), card: () => {
+    reload, close: closeSheet, media: mediaSheet, mediaon: () => setMedia(true), mediaoff: () => setMedia(false), search: searchSheet, item: () => itemSheet(id), card: () => {
       if (fixing) return fixItem(fixing, cat.byId.get(id));
       // Dalla ricerca mentre scansioni: la carta scelta resta pronta da aggiungere con la sua foto.
       if (tab === 'scan' && !ctxScan && view.querySelector('video')?.srcObject) { closeSheet(); pickNow(cat.byId.get(id)); } else addSheet(cat.byId.get(id), { scan: ctxScan });
@@ -1289,6 +1319,7 @@ async function loadData() {
     dati.load().then(() => { if (tab === 'home' && items.size && document.activeElement.tagName !== 'INPUT' || tab === 'sets') render(true); }).catch(() => {});
     tidyPhotos().catch(() => {});
     render();
+    if (!media.asked()) mediaSheet();
     sync.setup(async () => ({ data: allData(), photos: [...items.values()].map((i) => i.photo).filter(Boolean) }), paintSync);
     updatePrices();
     sync.later(4000);

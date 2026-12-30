@@ -8,8 +8,9 @@ GODPACK: CHE COSA PUOI RIUSARE
 3. I componenti e i dati di altri, elencati piu' avanti: ciascuno con la propria licenza.
 4. Che cosa NON e' coperto da nessuna di queste licenze: immagini delle carte, testi delle carte, disegni e
    descrizioni del Pokedex, nomi e marchi Pokemon (dei rispettivi titolari: Nintendo, Creatures Inc.,
-   GAME FREAK inc., The Pokemon Company) e i prezzi di Cardmarket. L'app li carica da TCGdex e PokeAPI mentre
-   la usi; Godpack non ne concede alcun diritto. Chi ripubblica o modifica l'app ne risponde in proprio.
+   GAME FREAK inc., The Pokemon Company) e i prezzi di Cardmarket. Non sono nel repository: i prezzi
+   arrivano da TCGdex mentre usi l'app, immagini e testi da TCGdex e PokeAPI solo se li attivi tu. Godpack non ne
+   concede alcun diritto. Chi ripubblica o modifica l'app ne risponde in proprio.
    Per i prezzi Cardmarket chiede di dire sempre agli utenti che sono suoi e di usare solo i suoi loghi ufficiali
    (https://help.cardmarket.com/en/Downloads). Guida prezzi: https://www.cardmarket.com/en/Pokemon/Data/Price-Guide
 

@@ -43,6 +43,7 @@ export function stop() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
   if (eye) eye.close();
   if (best && !best.taken) best.c.width = 0;
+  if (spare) { spare.width = 0; spare = null; }
   stream = eye = best = s = null; host = null; busy = paused = false; told = phase = ''; card = null; list = []; past = lastQuad = null; tiny = false; lost = 0; like0 = 0;
 }
 export function pause(p) { paused = p; if (host && !p) still = 0; }
@@ -302,14 +303,28 @@ async function snap() {
   }
 }
 
-// Tiene il fotogramma più nitido della carta che stai inquadrando.
+// Tiene il fotogramma più nitido della carta che stai inquadrando. Mentre lo si valuta il video va avanti: prima di sostituire
+// quello buono controlla che nel nuovo ci sia ancora lei, e non il tavolo o la carta dopo.
+let spare = null, tinyView = null;
 function keep(v, quad) {
   if (!still || (best && best.taken === 2)) return;
   const sharp = eye.focus(v, quad);
   if (sharp <= sharpest * 1.04) return;
+  const W = v.videoWidth, H = v.videoHeight;
+  if (!spare || spare.width !== W || spare.height !== H) spare = V.makeCanvas(W, H);
+  spare.getContext('2d').drawImage(v, 0, 0);
+  if (s) {
+    const k = 400 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k);
+    if (!tinyView) tinyView = V.makeCanvas(w, h);
+    if (tinyView.width !== w || tinyView.height !== h) { tinyView.width = w; tinyView.height = h; }
+    const g = tinyView.getContext('2d', { willReadFrequently: true });
+    g.drawImage(spare, 0, 0, w, h);
+    if (!s.same({ w, h, d: g.getImageData(0, 0, w, h).data }, quad.map((p) => ({ x: p.x * k, y: p.y * k })))) return;
+  }
   sharpest = sharp;
-  if (!best) best = { c: V.makeCanvas(v.videoWidth, v.videoHeight) };
-  best.c.getContext('2d').drawImage(v, 0, 0);
+  const old = best ? best.c : null;
+  if (best) best.c = spare; else best = { c: spare };
+  spare = old; // si riusano sempre gli stessi due
   best.quad = quad;
 }
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -352,6 +367,7 @@ export async function finish(pic, quad, c) {
   return Object.assign(V.enhance(out), { flaw });
 }
 async function reference(c) {
+  if (!image(c)) return null; // immagini ufficiali spente
   for (const lang of c.it ? ['it', 'en'] : ['en']) {
     try {
       const im = new Image();
